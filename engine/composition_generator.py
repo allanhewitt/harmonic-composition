@@ -13,6 +13,7 @@ from __future__ import annotations
 import copy
 import json
 
+import curves as CV
 import gcl_structure as G
 import harmonic_engine as H
 import parts as PT
@@ -133,9 +134,10 @@ def generate_structure(g, cfg, variant=0, locked=None, previous=None):
         if not reachable(0, total):
             continue
         lengths, remaining = {}, total
+        hint = CV.hint_targets(cfg.get('hints'), names, total)      # optional: set by a chosen curve shape
         for k, n in enumerate(order):
             ok = [x for x in choices[n] if remaining - count[n] * x >= 0 and reachable(k + 1, remaining - count[n] * x)]
-            share = remaining / sum(count[m] for m in order[k:])
+            share = hint.get(n, remaining / sum(count[m] for m in order[k:]))
             target = min(share, 8) if n in ('intro', 'outro') else share
             w = [1 / (1 + abs(x - target)) ** (int(cfg['symmetry']) / 35) for x in ok]
             lengths[n] = r.choices(ok, weights=w, k=1)[0]

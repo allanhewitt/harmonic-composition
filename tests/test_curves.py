@@ -1,0 +1,183 @@
+"""Curve library prototype: choice, hints, resolution and the proposal up to the structure stage."""
+import json
+import pytest
+
+import curves as CV
+import composition_generator as C
+
+MODELS = ['verse_chorus', 'aaba', 'cyclic', 'through_composed', 'evolving', 'arch', 'modular', 'auto']
+
+
+def _structure(model, seed=7, length=96, curve=None, **extra):
+    return CV.propose(song=dict(seed=seed, length=length), structure=dict(model=model, **extra), curve=curve)
+
+
+# --- library ------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize('entry', list(CV.SHAPES))
+def test_shape_values_stay_in_range(entry):
+    p = CV._params(entry)
+    for t in [i / 50 for i in range(51)]:
+        v = CV.shape_values(entry, t, p)
+        for c in CV.CURVES:
+            assert 0.0 <= v[c] <= 1.0, (entry, c, t, v[c])
+
+
+def test_offered_gives_aligned_default_first_and_free_forms_the_creative_range():
+    for model, default in CV.DEFAULT_BY_MODEL.items():
+        assert CV.offered(model)[0] == default
+    assert CV.offered('through_composed') == list(CV.CREATIVE)
+    assert CV.offered('modular') == list(CV.CREATIVE)
+
+
+# --- choice -------------------------------------------------------------------------------------------------
+
+def test_none_gives_no_choice():
+    assert CV.choose('verse_chorus', None, 1) is None
+    assert CV.choose('verse_chorus', 'none', 1) is None
+
+
+def test_auto_follows_the_form_model():
+    for model, default in CV.DEFAULT_BY_MODEL.items():
+        ch = CV.choose(model, 'auto', 3)
+        assert set(ch['entries'].values()) == {default}
+
+
+def test_auto_is_form_led_for_fixed_forms_and_shape_led_for_free_forms():
+    for model in ('verse_chorus', 'aaba', 'cyclic'):
+        assert CV.choose(model, 'auto', 3)['shape_led'] is False
+    for model in ('through_composed', 'modular', 'auto'):
+        ch = CV.choose(model, 'auto', 3)
+        assert ch['shape_led'] is bool(ch['edges'])        # shape-led only where the shape has edges to offer
+
+
+def test_shapes_without_edges_give_no_hints():
+    for entry in ('ramp_up', 'ramp_down', 'slow_build'):
+        ch = CV.choose('through_composed', entry, 3)
+        assert ch['shape_led'] is False and ch['edges'] == []
+    assert CV.choose('through_composed', 'two_peaks', 3)['shape_led'] is True
+
+
+def test_random_is_reproducible_and_recorded():
+    a = CV.choose('through_composed', 'random', 11)
+    b = CV.choose('through_composed', 'random', 11)
+    assert a == b
+    assert a['mode'] == 'random' and a['entries']['sound'] in CV.SHAPES
+    json.dumps(a)                                          # plain and serialisable
+    assert any(CV.choose('through_composed', 'random', s)['entries']['sound'] != a['entries']['sound'] for s in range(20))
+
+
+def test_named_entry_and_per_curve_dict():
+    ch = CV.choose('through_composed', {'sound': 'plateau', 'activity': 'arch'}, 5)
+    assert ch['mode'] == 'per_curve'
+    assert ch['entries']['sound'] == 'plateau' and ch['entries']['activity'] == 'arch'
+    assert ch['entries']['order'] in CV.ENTRIES            # missing curves follow auto
+
+
+def test_unknown_inputs_raise():
+    with pytest.raises(ValueError):
+        CV.choose('verse_chorus', 'no_such_curve', 1)
+    with pytest.raises(ValueError):
+        CV.choose('verse_chorus', {'loudness': 'arch'}, 1)
+    with pytest.raises(ValueError):
+        CV.choose('through_composed', [{'entry': 'arch'}], 1)               # a chain needs two
+    with pytest.raises(ValueError):
+        CV.choose('through_composed', [{'entry': 'song_role'}, {'entry': 'arch'}], 1)
+
+
+def test_chain_shares_are_normalised():
+    ch = CV.choose('through_composed', [{'entry': 'ramp_up', 'share': 1}, {'entry': 'collapse', 'share': 3}], 2)
+    assert ch['mode'] == 'chain'
+    assert [round(c['share'], 2) for c in ch['chain']] == [0.25, 0.75]
+    assert ch['edges'][0] == pytest.approx(0.25)           # the join is the strongest edge
+
+
+# --- hints --------------------------------------------------------------------------------------------------
+
+def test_hint_targets_are_per_identity_and_inside_the_piece():
+    names = ['A', 'S2', 'S3', 'A', 'S2']
+    hints = CV.hint_targets([0.2, 0.5, 0.7], names, 96)
+    assert set(hints) <= set(names)
+    assert all(0 < v <= 96 for v in hints.values())
+
+
+def test_no_hints_means_no_targets():
+    assert CV.hint_targets(None, ['A', 'B'], 96) == {}
+    assert CV.hint_targets([], ['A', 'B'], 96) == {}
+
+
+# --- proposal -----------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize('model', MODELS)
+def test_curve_none_leaves_the_structure_as_it_was(model):
+    """The curve stage must not change what the structure stage proposes when it is switched off."""
+    g = C.resolve_song(dict(C.SONG_DEFAULTS, seed=7, length=96))
+    cfg = dict(C.STRUCTURE_DEFAULTS, model=model)
+    rows, _ = C.structure_with_target(g, cfg, 0)
+    assert _structure(model, curve=None)['structure'] == rows
+
+
+@pytest.mark.parametrize('model', MODELS)
+def test_fixed_forms_keep_their_structure_with_a_curve(model):
+    if model in CV.FREE_FORMS:
+        pytest.skip('free forms are shape-led and may change')
+    assert _structure(model, curve='auto')['structure'] == _structure(model, curve=None)['structure']
+
+
+@pytest.mark.parametrize('model', MODELS)
+def test_plan_covers_every_bar_and_section(model):
+    r = _structure(model, curve='auto')
+    plan, rows = r['plan'], r['structure']
+    assert plan['bars'] == r['song']['length'] == sum(s['bars'] for s in rows)
+    for c in list(CV.CURVES) + ['energy']:
+        assert len(plan['curves'][c]) == plan['bars']
+        assert all(0 <= x <= 1 for x in plan['curves'][c])
+    assert [s['index'] for s in plan['sections']] == [s['index'] for s in rows]
+    assert all(set(CV.CURVES) | {'energy'} <= set(s) for s in plan['sections'])
+
+
+@pytest.mark.parametrize('model', MODELS)
+def test_energy_is_the_mean_of_sound_and_activity(model):
+    cv = _structure(model, curve='auto')['plan']['curves']
+    for e, s, a in zip(cv['energy'], cv['sound'], cv['activity']):
+        assert e == pytest.approx((s + a) / 2, abs=0.002)
+
+
+def test_song_role_puts_choruses_above_verses():
+    plan = _structure('verse_chorus', curve='auto')['plan']
+    by = {}
+    for s in plan['sections']:
+        by.setdefault(s['identity'], []).append(s['energy'])
+    assert min(by['chorus']) > max(by['verse'])
+    assert len(set(by['chorus'])) <= 2                     # repeats return to the same level
+
+
+def test_free_form_shape_moves_the_section_boundaries():
+    """A shape with edges steers where sections start; the same seed without a curve cuts elsewhere."""
+    with_curve = _structure('through_composed', curve='two_peaks')['structure']
+    without = _structure('through_composed', curve=None)['structure']
+    assert [s['bars'] for s in with_curve] != [s['bars'] for s in without]
+    assert sum(s['bars'] for s in with_curve) == sum(s['bars'] for s in without)
+
+
+def test_proposals_are_reproducible():
+    a = _structure('through_composed', curve='random', seed=21)
+    b = _structure('through_composed', curve='random', seed=21)
+    assert json.dumps(a, sort_keys=True, default=str) == json.dumps(b, sort_keys=True, default=str)
+
+
+def test_chain_proposal_runs_and_joins_smoothly():
+    r = _structure('through_composed', curve=[{'entry': 'ramp_up', 'share': 2}, {'entry': 'collapse', 'share': 1}])
+    e = r['plan']['curves']['energy']
+    assert max(abs(a - b) for a, b in zip(e, e[1:])) < 0.2
+
+
+def test_proposal_stops_before_harmony():
+    r = _structure('verse_chorus', curve='auto')
+    assert set(r) == {'song', 'structure', 'curve', 'plan'}
+    assert not any('chords' in s or 'progression' in s for s in r['structure'])
+
+
+def test_summary_is_plain_text():
+    text = CV.summary(_structure('verse_chorus', curve='auto'))
+    assert 'song_role' in text and '—' not in text
