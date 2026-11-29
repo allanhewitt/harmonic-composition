@@ -183,8 +183,63 @@ def section_levels(entry, rows):
     return levels
 
 
-def song_bars(entry, rows, total, rate=0.75):
-    """Per-bar curves for a song entry: terraced, each section approaching its level quickly."""
+# lead-ins: the last bars of a section prepare the next one. Activity leads, sound follows on the downbeat.
+LEAD_DEFAULTS = {('verse', 'chorus'): ('build', 2), ('bridge', 'chorus'): ('dip', 1)}
+LEAD_ENTRIES = ('song_role', 'song_lift')          # on by default for these; off elsewhere
+LEAD_MIN_RISE = 0.15                                # only boundaries that rise this much get a default lead-in
+SOUND_SHARE = 0.3                                   # the part of a build that sound takes up before the downbeat
+DIP = dict(sound=0.15, activity=0.1)
+
+
+def lead_in_for(entry, setting):
+    """Plain, serialisable lead-in setting: None (off), or dict(bars, overrides).
+
+    setting: 'auto' (on for the song entries that have section roles, off for the rest), 'off', 'on' or a number of
+    bars for the default builds, or a dict {'bars': n, 'overrides': {section position: 'none' | 'build:2' | 'dip:1'}}
+    where the position is that of the section being led into.
+    """
+    if setting in (None, 'off', False, 0):
+        return None
+    if setting == 'auto':
+        return dict(bars=None, overrides={}) if entry in LEAD_ENTRIES else None
+    if setting in ('on', True):
+        return dict(bars=None, overrides={})
+    if isinstance(setting, int):
+        return dict(bars=setting, overrides={})
+    if isinstance(setting, dict):
+        return dict(bars=setting.get('bars'), overrides={int(k): v for k, v in setting.get('overrides', {}).items()})
+    raise ValueError(f'Unknown lead_in {setting!r}. Use auto, on, off, a number of bars or a dict.')
+
+
+def _lead_plan(rows, levels, lead):
+    """{section position: (mode, bars)} for the sections that are led into."""
+    plan = {}
+    for i in range(1, len(rows)):
+        key = (rows[i - 1]['identity'].lower(), rows[i]['identity'].lower())
+        mode, bars = LEAD_DEFAULTS.get(key, (None, 0))
+        if mode and levels[i] - levels[i - 1] < LEAD_MIN_RISE:
+            mode, bars = None, 0
+        if mode == 'build' and lead.get('bars'):
+            bars = lead['bars']
+        ov = lead['overrides'].get(i)
+        if ov is not None:
+            if ov == 'none':
+                mode, bars = None, 0
+            else:
+                m, _, b = ov.partition(':')
+                if m not in ('build', 'dip'):
+                    raise ValueError(f'Unknown lead-in {ov!r}. Use none, build:N or dip:N.')
+                mode, bars = m, int(b or 1)
+        if mode:
+            prev = rows[i - 1]
+            bars = min(bars, prev['bars'] // 4 or 1 if prev['bars'] >= 2 else 0, prev['phrases'][-1] if prev['phrases'] else prev['bars'])
+            if bars > 0:
+                plan[i] = (mode, bars)
+    return plan
+
+
+def song_bars(entry, rows, total, rate=0.75, lead=None):
+    """Per-bar curves for a song entry: terraced, each section approaching its level quickly, with optional lead-ins."""
     levels = section_levels(entry, rows)
     e, v = [], levels[0]
     for s, lv in zip(rows, levels):
@@ -192,8 +247,24 @@ def song_bars(entry, rows, total, rate=0.75):
             v += (lv - v) * rate
             e.append(v)
     e = e[:total]
-    return dict(sound=[clamp(0.2 + 0.7 * x) for x in e], activity=[clamp(x) for x in e],
-                order=[clamp(0.75 + 0.1 * x) for x in e], similarity=[clamp(0.1 + 0.5 * x) for x in e])
+    es, ea = list(e), list(e)
+    if lead:
+        for i, (mode, n) in _lead_plan(rows, levels, lead).items():
+            end = rows[i - 1]['start'] + rows[i - 1]['bars']
+            for k in range(n):
+                b = end - n + k
+                if b < 0 or b >= len(e):
+                    continue
+                if mode == 'build':
+                    w = (k + 1) / (n + 1)
+                    ea[b] = e[b] + (levels[i] - e[b]) * w
+                    es[b] = e[b] + (levels[i] - e[b]) * w * SOUND_SHARE
+                elif k == n - 1:
+                    es[b] = e[b] - DIP['sound']
+                    ea[b] = e[b] - DIP['activity']
+    mean = [(a + b) / 2 for a, b in zip(es, ea)]
+    return dict(sound=[clamp(0.2 + 0.7 * x) for x in es], activity=[clamp(x) for x in ea],
+                order=[clamp(0.75 + 0.1 * x) for x in mean], similarity=[clamp(0.1 + 0.5 * x) for x in mean])
 
 
 def shape_values(entry, t, p):
@@ -240,7 +311,7 @@ def _pick(model, how, rng, names):
     return how, _params(how)
 
 
-def choose(model, setting, seed, names=None):
+def choose(model, setting, seed, names=None, lead_in='auto'):
     """Resolve a curve setting to a plain, serialisable choice (or None for no curve).
 
     setting: None or 'none'; 'auto'; 'random'; an entry id; a dict with an entry (or 'auto' or 'random') per curve
@@ -292,7 +363,7 @@ def choose(model, setting, seed, names=None):
         edges = SHAPES[primary]['edges'](params[primary])
     shape_led = model in FREE_FORMS and bool(edges)
     return dict(version=VERSION, mode=mode, entries=entries, chain=chain, params=params, seed=seed,
-                shape_led=shape_led, edges=[round(e, 4) for e in edges] if shape_led else [])
+                shape_led=shape_led, edges=[round(e, 4) for e in edges] if shape_led else [], lead_in=lead_in)
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -364,7 +435,7 @@ def resolve(rows, choice, total):
         for c in CURVES:
             entry = choice['entries'][c]
             if entry not in cache:
-                cache[entry] = song_bars(entry, rows, total) if entry in SONGS else shape_bars(entry, choice['params'][entry], total)
+                cache[entry] = song_bars(entry, rows, total, lead=lead_in_for(entry, choice.get('lead_in', 'off'))) if entry in SONGS else shape_bars(entry, choice['params'][entry], total)
             bars[c] = cache[entry][c]
     curves = {c: [round(clamp(x), 3) for x in bars[c]] for c in CURVES}
     curves['energy'] = [round((s + a) / 2, 3) for s, a in zip(curves['sound'], curves['activity'])]
@@ -383,7 +454,7 @@ def resolve(rows, choice, total):
 # ---------------------------------------------------------------------------------------------------------
 # step 1 and 2 together, stopping at the proposed structure
 # ---------------------------------------------------------------------------------------------------------
-def propose(song=None, structure=None, curve='auto', variant=0):
+def propose(song=None, structure=None, curve='auto', variant=0, lead_in='auto'):
     """Song parameters, a curve choice, and a proposed structure. No harmony, no parts.
 
     Returns dict(song, structure, curve, plan). `curve` as in choose(); None gives the structure stage exactly as
@@ -397,7 +468,7 @@ def propose(song=None, structure=None, curve='auto', variant=0):
     names = None
     if cfg['model'] == 'explicit':
         names = [n for n, _ in G.parse_rows(cfg['explicit'])]
-    choice = choose(cfg['model'], curve, g['seed'], names)
+    choice = choose(cfg['model'], curve, g['seed'], names, lead_in)
     if choice and choice['shape_led']:
         cfg['hints'] = choice['edges']
     rows, used = C.structure_with_target(g, cfg, variant)
@@ -437,5 +508,7 @@ if __name__ == '__main__':
     ap.add_argument('--length', default='96')
     ap.add_argument('--seed', default='7')
     ap.add_argument('--variant', type=int, default=0)
+    ap.add_argument('--lead-in', default='auto', help='auto, on, off or a number of bars')
     a = ap.parse_args()
-    print(summary(propose(dict(length=a.length, seed=a.seed), dict(model=a.model), a.curve, a.variant)))
+    lead = int(a.lead_in) if a.lead_in.isdigit() else a.lead_in
+    print(summary(propose(dict(length=a.length, seed=a.seed), dict(model=a.model), a.curve, a.variant, lead)))

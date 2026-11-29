@@ -181,3 +181,71 @@ def test_proposal_stops_before_harmony():
 def test_summary_is_plain_text():
     text = CV.summary(_structure('verse_chorus', curve='auto'))
     assert 'song_role' in text and '—' not in text
+
+
+# --- lead-ins -----------------------------------------------------------------------------------------------
+
+def _vc(lead_in, curve='auto'):
+    return CV.propose(song=dict(seed=7, length=96), structure=dict(model='verse_chorus'), curve=curve, lead_in=lead_in)
+
+
+def _end_of(r, identity, occurrence, n=4):
+    s = next(x for x in r['structure'] if x['identity'] == identity and x['occurrence'] == occurrence)
+    b = s['start'] + s['bars']
+    return {c: r['plan']['curves'][c][b - n:b] for c in CV.CURVES}
+
+
+def test_lead_in_off_is_the_plain_steps():
+    off = _vc('off')['plan']['curves']
+    none = CV.propose(song=dict(seed=7, length=96), structure=dict(model='verse_chorus'), curve='auto', lead_in=None)['plan']['curves']
+    assert off == none
+
+
+def test_lead_in_does_not_change_the_structure():
+    assert _vc('auto')['structure'] == _vc('off')['structure']
+
+
+def test_verse_builds_into_chorus_with_activity_leading_sound():
+    on, off = _end_of(_vc('auto'), 'verse', 1), _end_of(_vc('off'), 'verse', 1)
+    assert on['activity'][-1] > on['activity'][-2] > off['activity'][-1]           # a rising build over the last two bars
+    assert on['activity'][-2:] != off['activity'][-2:]
+    assert on['activity'][-1] - off['activity'][-1] > 2 * (on['sound'][-1] - off['sound'][-1])   # activity leads
+    assert on['activity'][:2] == off['activity'][:2]                                # nothing earlier than the lead-in
+
+
+def test_bridge_dips_before_the_last_chorus():
+    on, off = _end_of(_vc('auto'), 'bridge', 1), _end_of(_vc('off'), 'bridge', 1)
+    assert on['sound'][-1] < off['sound'][-1] and on['activity'][-1] < off['activity'][-1]
+    assert on['sound'][:-1] == off['sound'][:-1]
+
+
+def test_lead_in_is_off_by_default_for_other_entries():
+    a = _vc('auto', curve='song_aaba')
+    b = _vc('off', curve='song_aaba')
+    assert a['plan']['curves'] == b['plan']['curves']
+    assert _vc('on', curve='song_aaba')['plan']['curves'] == b['plan']['curves']    # no section roles to key on
+
+
+def test_overrides_switch_a_lead_in_off_or_change_it():
+    verse_to_chorus = 2                                                              # position of the first chorus
+    none = _vc(dict(overrides={verse_to_chorus: 'none'}))
+    assert _end_of(none, 'verse', 1) == _end_of(_vc('off'), 'verse', 1)
+    longer = _vc(dict(overrides={verse_to_chorus: 'build:3'}))
+    assert _end_of(longer, 'verse', 1, 3)['activity'][0] != _end_of(_vc('off'), 'verse', 1, 3)['activity'][0]
+    with pytest.raises(ValueError):
+        _vc(dict(overrides={verse_to_chorus: 'swell'}))
+    with pytest.raises(ValueError):
+        _vc('sometimes')
+
+
+def test_lead_in_never_runs_past_the_last_phrase_or_a_quarter_of_the_section():
+    rows = [dict(index=0, identity='verse', occurrence=1, start=0, bars=4, phrases=[2, 2]),
+            dict(index=1, identity='chorus', occurrence=1, start=4, bars=8, phrases=[4, 4])]
+    plan = CV._lead_plan(rows, [0.4, 0.8], dict(bars=4, overrides={}))
+    assert plan == {1: ('build', 1)}
+
+
+def test_lead_in_is_recorded_in_the_choice():
+    ch = _vc('auto')['curve']
+    assert ch['lead_in'] == 'auto'
+    json.dumps(ch)
