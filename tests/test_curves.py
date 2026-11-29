@@ -249,3 +249,58 @@ def test_lead_in_is_recorded_in_the_choice():
     ch = _vc('auto')['curve']
     assert ch['lead_in'] == 'auto'
     json.dumps(ch)
+
+
+# --- balance ------------------------------------------------------------------------------------------------
+
+def _bal(balance, model='verse_chorus', curve='auto'):
+    return CV.propose(song=dict(seed=7, length=96), structure=dict(model=model), curve=curve, balance=balance)
+
+
+def test_balance_none_is_the_entrys_own_split():
+    a = _bal(None)['plan']['curves']
+    b = CV.propose(song=dict(seed=7, length=96), structure=dict(model='verse_chorus'), curve='auto')['plan']['curves']
+    assert a == b
+
+
+@pytest.mark.parametrize('balance', ['neutral', 'sustained', 'busy', 'sustained_to_busy', 'busy_to_sustained', 'alternate', 0.3, [0.4, -0.4, 0.0]])
+def test_balance_keeps_energy_and_other_curves(balance):
+    base, new = _bal(None)['plan']['curves'], _bal(balance)['plan']['curves']
+    for e0, e1 in zip(base['energy'], new['energy']):
+        assert e0 == pytest.approx(e1, abs=0.002)
+    assert base['order'] == new['order'] and base['similarity'] == new['similarity']
+    assert all(0 <= x <= 1 for c in ('sound', 'activity') for x in new[c])
+
+
+def test_sustained_puts_sound_above_activity_and_busy_the_reverse():
+    s = _bal('sustained')['plan']['curves']
+    b = _bal('busy')['plan']['curves']
+    mid = 40
+    assert s['sound'][mid] > s['activity'][mid]
+    assert b['activity'][mid] > b['sound'][mid]
+
+
+def test_balance_is_limited_where_energy_is_near_the_ends():
+    cv = _bal(1.0)['plan']['curves']
+    for e, s, a in zip(cv['energy'], cv['sound'], cv['activity']):
+        assert abs(s - a) <= 2 * min(e, 1 - e) + 0.003
+
+
+def test_alternate_swings_between_sections_at_the_same_energy():
+    r = _bal('alternate')
+    secs = r['plan']['sections']
+    assert secs[1]['balance'] * secs[2]['balance'] < 0
+    assert abs(secs[1]['balance']) > 0.2
+
+
+def test_slide_runs_the_length_of_the_piece():
+    cv = _bal('sustained_to_busy', model='through_composed', curve='two_peaks')['plan']['curves']
+    assert cv['balance'][3] > cv['balance'][-4]
+
+
+def test_balance_is_recorded_and_validated():
+    assert _bal('busy')['curve']['balance'] == 'busy'
+    json.dumps(_bal([0.2, -0.2])['curve'])
+    for bad in ('wobbly', 1.5, [0.2, 'x'], []):
+        with pytest.raises(ValueError):
+            _bal(bad)

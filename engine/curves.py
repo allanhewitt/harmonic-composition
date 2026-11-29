@@ -311,7 +311,7 @@ def _pick(model, how, rng, names):
     return how, _params(how)
 
 
-def choose(model, setting, seed, names=None, lead_in='auto'):
+def choose(model, setting, seed, names=None, lead_in='auto', balance=None):
     """Resolve a curve setting to a plain, serialisable choice (or None for no curve).
 
     setting: None or 'none'; 'auto'; 'random'; an entry id; a dict with an entry (or 'auto' or 'random') per curve
@@ -363,7 +363,8 @@ def choose(model, setting, seed, names=None, lead_in='auto'):
         edges = SHAPES[primary]['edges'](params[primary])
     shape_led = model in FREE_FORMS and bool(edges)
     return dict(version=VERSION, mode=mode, entries=entries, chain=chain, params=params, seed=seed,
-                shape_led=shape_led, edges=[round(e, 4) for e in edges] if shape_led else [], lead_in=lead_in)
+                shape_led=shape_led, edges=[round(e, 4) for e in edges] if shape_led else [], lead_in=lead_in,
+                balance=check_balance(balance))
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -424,6 +425,65 @@ def _chain_bars(chain, params, total):
     return out
 
 
+# ---------------------------------------------------------------------------------------------------------
+# balance: how a given energy is split between sound and activity (sound minus activity, -1 to 1)
+# ---------------------------------------------------------------------------------------------------------
+BALANCE = {
+    'neutral': dict(text='sound and activity equal', value=0.0),
+    'sustained': dict(text='held notes and long chords: sound leads, activity follows', value=0.4),
+    'busy': dict(text='short busy notes with gaps: activity leads, sound follows', value=-0.4),
+    'sustained_to_busy': dict(text='slides from sustained to busy across the piece', ramp=(0.4, -0.4)),
+    'busy_to_sustained': dict(text='slides from busy to sustained across the piece', ramp=(-0.4, 0.4)),
+    'alternate': dict(text='sections alternate sustained and busy at the same energy', sections=[0.3, -0.3]),
+}
+
+
+def check_balance(setting):
+    """None (the entry's own split), a balance id, a number from -1 to 1, or a list of numbers, one per section."""
+    if setting in (None, 'none', False):
+        return None
+    if isinstance(setting, str):
+        if setting not in BALANCE:
+            raise ValueError(f'Unknown balance {setting!r}. Choose from: {", ".join(BALANCE)}.')
+        return setting
+    vals = setting if isinstance(setting, (list, tuple)) else [setting]
+    if not vals or not all(isinstance(v, (int, float)) and not isinstance(v, bool) and -1 <= v <= 1 for v in vals):
+        raise ValueError('Balance takes an id, a number from -1 to 1, or a list of such numbers (one per section).')
+    return list(vals) if isinstance(setting, (list, tuple)) else float(setting)
+
+
+def balance_bars(setting, rows, total, rate=0.75):
+    """Wanted balance for every bar (before it is limited by the energy at that bar)."""
+    if isinstance(setting, str):
+        e = BALANCE[setting]
+        if 'value' in e:
+            return [e['value']] * total
+        if 'ramp' in e:
+            a, b = e['ramp']
+            return [a + (b - a) * (i + 0.5) / total for i in range(total)]
+        setting = e['sections']
+    if not isinstance(setting, list):
+        return [float(setting)] * total
+    out, v = [], setting[0]
+    for i, s in enumerate(rows):
+        target = setting[i % len(setting)]
+        for _ in range(s['bars']):
+            v += (target - v) * rate
+            out.append(v)
+    return out[:total]
+
+
+def apply_balance(curves, wanted):
+    """Re-split sound and activity around the same energy. The balance is limited where energy is near 0 or 1."""
+    for i, w in enumerate(wanted):
+        e = (curves['sound'][i] + curves['activity'][i]) / 2
+        room = 2 * min(e, 1 - e)
+        b = max(-room, min(room, w))
+        curves['sound'][i] = e + b / 2
+        curves['activity'][i] = e - b / 2
+    return curves
+
+
 def resolve(rows, choice, total):
     """Per-bar curves for the proposed structure, with a summary per section and the energy at every phrase start."""
     if choice is None:
@@ -437,13 +497,17 @@ def resolve(rows, choice, total):
             if entry not in cache:
                 cache[entry] = song_bars(entry, rows, total, lead=lead_in_for(entry, choice.get('lead_in', 'off'))) if entry in SONGS else shape_bars(entry, choice['params'][entry], total)
             bars[c] = cache[entry][c]
-    curves = {c: [round(clamp(x), 3) for x in bars[c]] for c in CURVES}
+    curves = {c: [clamp(x) for x in bars[c]] for c in CURVES}
+    if choice.get('balance') is not None:
+        apply_balance(curves, balance_bars(choice['balance'], rows, total))
+    curves = {c: [round(x, 3) for x in v] for c, v in curves.items()}
     curves['energy'] = [round((s + a) / 2, 3) for s, a in zip(curves['sound'], curves['activity'])]
+    curves['balance'] = [round(s - a, 3) for s, a in zip(curves['sound'], curves['activity'])]
     secs = []
     for s in rows:
         sl = slice(s['start'], s['start'] + s['bars'])
         row = dict(index=s['index'], identity=s['identity'], occurrence=s['occurrence'], start=s['start'], bars=s['bars'], phrases=list(s['phrases']))
-        for c in list(CURVES) + ['energy']:
+        for c in list(CURVES) + ['energy', 'balance']:
             row[c] = round(sum(curves[c][sl]) / s['bars'], 3)
         secs.append(row)
     phrases = [dict(bar=b['bar'], section=b['section'], first=b['first'], energy=curves['energy'][b['bar']])
@@ -454,7 +518,7 @@ def resolve(rows, choice, total):
 # ---------------------------------------------------------------------------------------------------------
 # step 1 and 2 together, stopping at the proposed structure
 # ---------------------------------------------------------------------------------------------------------
-def propose(song=None, structure=None, curve='auto', variant=0, lead_in='auto'):
+def propose(song=None, structure=None, curve='auto', variant=0, lead_in='auto', balance=None):
     """Song parameters, a curve choice, and a proposed structure. No harmony, no parts.
 
     Returns dict(song, structure, curve, plan). `curve` as in choose(); None gives the structure stage exactly as
@@ -468,7 +532,7 @@ def propose(song=None, structure=None, curve='auto', variant=0, lead_in='auto'):
     names = None
     if cfg['model'] == 'explicit':
         names = [n for n, _ in G.parse_rows(cfg['explicit'])]
-    choice = choose(cfg['model'], curve, g['seed'], names, lead_in)
+    choice = choose(cfg['model'], curve, g['seed'], names, lead_in, balance)
     if choice and choice['shape_led']:
         cfg['hints'] = choice['edges']
     rows, used = C.structure_with_target(g, cfg, variant)
@@ -489,15 +553,23 @@ def summary(result):
         else:
             ids = sorted(set(ch['entries'].values()))
             what = ids[0] if len(ids) == 1 else ', '.join(f'{c} {e}' for c, e in ch['entries'].items())
-        lines.append(f"curve: {what} [{ch['mode']}{', shape-led' if ch['shape_led'] else ', form-led'}]")
-    lines.append(f"{'#':>2} {'section':<10}{'start':>6}{'bars':>5}  {'phrases':<14}" + ('sound activity energy order simil' if plan else ''))
+        lines.append(f"curve: {what} [{ch['mode']}{', shape-led' if ch['shape_led'] else ', form-led'}]"
+                     + (f", balance {ch['balance']}" if ch.get('balance') is not None else ''))
+    lines.append(f"{'#':>2} {'section':<10}{'start':>6}{'bars':>5}  {'phrases':<14}" + ('sound activity energy balance order simil' if plan else ''))
     for i, s in enumerate(result['structure']):
         row = f"{i + 1:>2} {s['identity'] + ' ' + str(s['occurrence']):<10}{s['start'] + 1:>6}{s['bars']:>5}  {'+'.join(map(str, s['phrases'])):<14}"
         if plan:
             p = plan['sections'][i]
-            row += f"{p['sound']:>5.2f} {p['activity']:>8.2f} {p['energy']:>6.2f} {p['order']:>5.2f} {p['similarity']:>5.2f}"
+            row += f"{p['sound']:>5.2f} {p['activity']:>8.2f} {p['energy']:>6.2f} {p['balance']:>7.2f} {p['order']:>5.2f} {p['similarity']:>5.2f}"
         lines.append(row)
     return '\n'.join(lines)
+
+
+def _num(x):
+    try:
+        return float(x)
+    except ValueError:
+        return x
 
 
 if __name__ == '__main__':
@@ -509,6 +581,7 @@ if __name__ == '__main__':
     ap.add_argument('--seed', default='7')
     ap.add_argument('--variant', type=int, default=0)
     ap.add_argument('--lead-in', default='auto', help='auto, on, off or a number of bars')
+    ap.add_argument('--balance', default='none', help='none, an id, or a number from -1 to 1')
     a = ap.parse_args()
     lead = int(a.lead_in) if a.lead_in.isdigit() else a.lead_in
-    print(summary(propose(dict(length=a.length, seed=a.seed), dict(model=a.model), a.curve, a.variant, lead)))
+    print(summary(propose(dict(length=a.length, seed=a.seed), dict(model=a.model), a.curve, a.variant, lead, _num(a.balance))))

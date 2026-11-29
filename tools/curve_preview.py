@@ -78,6 +78,19 @@ def library(out):
     fig.savefig(out, dpi=105)
 
 
+def balance(out, length='96', seed='7'):
+    """verse_chorus at one energy curve with three balances."""
+    fig, axes = plt.subplots(3, 1, figsize=(13, 11), sharex=True)
+    for ax, b in zip(axes, (None, 'alternate', 'sustained_to_busy')):
+        r = CV.propose(dict(length=int(length), seed=int(seed)), dict(model='verse_chorus'), 'auto', lead_in='auto', balance=b)
+        draw(ax, r['plan']['curves'], r['structure'], f"balance: {b or 'none (the entry own split)'}")
+    axes[-1].set_xlabel('bar', fontsize=8)
+    h, l = axes[0].get_legend_handles_labels()
+    fig.legend(h, l, loc='lower center', ncol=5, frameon=False, fontsize=10)
+    fig.tight_layout(rect=(0, 0.03, 1, 1))
+    fig.savefig(out, dpi=105)
+
+
 def leadin(out, length='96', seed='7'):
     """verse_chorus with and without lead-ins, one above the other."""
     fig, axes = plt.subplots(2, 1, figsize=(13, 8.5), sharex=True)
@@ -93,7 +106,7 @@ def leadin(out, length='96', seed='7'):
 
 if __name__ == '__main__':
     a = sys.argv[1:]
-    if len(a) < 2 or a[0] not in ('forms', 'library', 'leadin'):
+    if len(a) < 2 or a[0] not in ('forms', 'library', 'leadin', 'balance'):
         sys.exit(__doc__)
     opt = {a[i][2:]: a[i + 1] for i in range(2, len(a) - 1, 2) if a[i].startswith('--')}
-    {'forms': lambda: forms(a[1], **opt), 'library': lambda: library(a[1]), 'leadin': lambda: leadin(a[1], **opt)}[a[0]]()
+    {'forms': lambda: forms(a[1], **opt), 'library': lambda: library(a[1]), 'leadin': lambda: leadin(a[1], **opt), 'balance': lambda: balance(a[1], **opt)}[a[0]]()
