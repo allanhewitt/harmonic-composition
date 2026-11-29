@@ -159,3 +159,21 @@ def test_pieces_folder_unavailable(tmp_path, monkeypatch):
     r = c.put('/api/pieces/x', json={'yaml': 'piece: {key: C major}\n'})
     assert r.status_code == 500 and 'Download script' in r.json()['detail']
     monkeypatch.delenv('HC_PIECES_DIR')
+
+
+def test_curves_are_off_by_default_and_returned_when_chosen(client):
+    s = client.get('/api/schema').json()
+    assert s['defaults']['curve']['curve'] == 'none' and any(sec['id'] == 'curve' for sec in s['sections'])
+    cfg = s['defaults']
+    cfg['piece']['length'] = '64'
+    cfg['structure']['model'] = 'verse_chorus'
+    off = client.post('/api/generate', json={'config': cfg, 'score': False}).json()
+    assert off['curves'] is None
+    cfg['curve']['curve'] = 'auto'
+    on = client.post('/api/generate', json={'config': cfg, 'score': False})
+    assert on.status_code == 200, on.text
+    c = on.json()['curves']
+    assert c['bars'] == on.json()['bars'] and len(c['curves']['energy']) == c['bars'] and c['sections']
+    assert on.json()['chart'] == off['chart']                      # the curve does not change the harmony yet
+    res = client.get(f"/runs/{on.json()['run']}/{on.json()['files']['resolved']}")
+    assert yaml.safe_load(res.text)['curve']['chosen']['mode']

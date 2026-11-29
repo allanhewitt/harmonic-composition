@@ -5,7 +5,7 @@ Routes
   GET  /api/schema                  menu definitions and the full default script
   POST /api/script/parse            {yaml}    -> {config}   (YAML text to a merged script)
   POST /api/script/dump             {config}  -> {yaml}
-  POST /api/generate                {config, score} -> chart, plan, parts, file links
+  POST /api/generate                {config, score} -> chart, plan, parts, curves (when chosen), file links
   GET  /runs/{run}/{path}           files of a run (score PDF, page images, MIDI zip, resolved script)
   GET  /api/pieces, GET/PUT /api/pieces/{name}   scripts saved on the server
   GET  /api/examples, GET /api/examples/{name}   example scripts from the repository
@@ -28,6 +28,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response         # noq
 from fastapi.staticfiles import StaticFiles                                # noqa: E402
 
 import composition_generator as C                                         # noqa: E402
+import curves as CV                                                       # noqa: E402
 import harmonic_engine as H                                               # noqa: E402
 import parts as PT                                                        # noqa: E402
 import piece as P                                                         # noqa: E402
@@ -167,6 +168,13 @@ def api_generate(body: dict):
         parts.append(dict(id=p['id'], name=p['name'], kind=p['kind'], channel=p['channel'] + 1, notes=len(ns),
                           lowest=min((n['pitch'] for n in ns), default=None), highest=max((n['pitch'] for n in ns), default=None),
                           kept=report.get(p['id'], {}).get('kept')))
+    curve = out['context'].get('curve')
+    curves = None
+    if curve:
+        pl = curve['plan']
+        curves = dict(mode=curve['choice']['mode'], shape_led=curve['choice']['shape_led'],
+                      balance=curve['choice'].get('balance'), entries=curve['choice']['entries'],
+                      chain=curve['choice']['chain'], bars=pl['bars'], curves=pl['curves'], sections=pl['sections'])
     meta = dict(run=run_id, title=title, created=dt.datetime.now().isoformat(timespec='seconds'), files=files, pages=pages)
     (folder / 'run.json').write_text(json.dumps(meta, indent=2))
     exported = export_error = None
@@ -181,7 +189,7 @@ def api_generate(body: dict):
         except Exception as e:
             export_error = f'The piece was generated, but copying it to {EXPORT} failed: {e}'
     return dict(meta, chart=H.chart_text(result), plan=plan_rows, parts=parts, bars=doc['end_tick'] // bt,
-                tempo=doc['tempo'], meter=doc['meter'], score_skipped=not want_score,
+                tempo=doc['tempo'], meter=doc['meter'], curves=curves, score_skipped=not want_score,
                 exported=exported, export_error=export_error,
                 resolved=(folder / files['resolved']).read_text())
 

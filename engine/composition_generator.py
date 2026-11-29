@@ -339,11 +339,40 @@ class Project:
         return p
 
 
-def compose(song=None, structure=None, harmony=None, song_variant=0, structure_variant=0, harmony_variant=0):
-    """All three steps in one call, for scripts and the larger generator. Returns (context, harmony result)."""
+def curve_choice(g, cfg, curve=None):
+    """The overall-curve choice for a song and structure setting, or None when no curve is asked for.
+
+    `curve` is a dict with `curve` (none, auto, random, an entry id, a per-curve dict or a chain), `lead_in` (auto, off or
+    none, on, a number of bars, or a dict with overrides) and `balance` (none, a preset id, a number or a list). Anything else, or 'none', means no curve.
+    Shapes with edges add structure hints to `cfg`, so choose before the structure is built."""
+    curve = curve or {}
+    setting = curve.get('curve')
+    if setting in (None, '', 'none', False):
+        return None
+    names = None
+    if cfg['model'] == 'explicit':
+        names = [n for n, _ in G.parse_rows(cfg['explicit'])]
+    balance = curve.get('balance')
+    lead = curve.get('lead_in') or 'auto'
+    lead = 'off' if lead == 'none' else lead
+    choice = CV.choose(cfg['model'], setting, g['seed'], names, lead,
+                       None if balance in ('', 'none') else balance)
+    if choice and choice['shape_led']:
+        cfg['hints'] = choice['edges']
+    return choice
+
+
+def compose(song=None, structure=None, harmony=None, song_variant=0, structure_variant=0, harmony_variant=0, curve=None):
+    """All three steps in one call, for scripts and the larger generator. Returns (context, harmony result).
+
+    With `curve` set (see curve_choice) the overall curves are chosen before the structure, the structure follows
+    them, and the context gains a `curve` entry: dict(choice, plan). Without it the output is unchanged."""
     g = resolve_song(dict(SONG_DEFAULTS, **(song or {})), song_variant)
     cfg = dict(STRUCTURE_DEFAULTS, **(structure or {}))
+    choice = curve_choice(g, cfg, curve)
     rows, used = structure_with_target(g, cfg, structure_variant)
     g = dict(g, length=used, length_target=g['length'])
     ctx = dict(schema='gcl-context-0.1', global_parameters=g, sections=rows, structure_revision=1)
+    if choice:
+        ctx['curve'] = dict(choice=choice, plan=CV.resolve(rows, choice, used))
     return ctx, H.generate(ctx, harmony or {}, variant=harmony_variant)

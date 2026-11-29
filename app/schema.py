@@ -4,6 +4,7 @@ Each field names its place in the piece script (`path`), how to show it, and its
 are not listed here can still be set in the script view; they are kept when the menus change other values.
 """
 import composition_generator as C
+import curves as CV
 import gcl_structure as G
 import harmonic_engine as H
 import parts as PT
@@ -131,6 +132,17 @@ def schema():
             flag('structure.repeats_keep_shape', 'Repeats keep their length and phrases'),
             dict(path='structure.explicit', label='Explicit form (model: explicit)', type='textarea',
                  help='One section per line: name and bars.')]),
+        dict(id='curve', label='Curves', help='Step 2 option: overall sound, activity and energy curves for the piece. '
+             'None leaves the structure and everything after it as it was. A curve is chosen before the structure and '
+             'the structure follows it.', fields=[
+            sel('curve.curve', 'Curve', [('none', 'None'), ('auto', 'Auto (suits the form)'), ('random', 'Random')]
+                + [(k, k.replace('_', ' ')) for k in list(CV.SONGS) + list(CV.SHAPES)],
+                help='Song entries give levels by section name; shapes run across the piece. Free forms may take the shape\'s '
+                     'edges as section boundaries.'),
+            sel('curve.lead_in', 'Lead-ins', [('auto', 'Auto (verse builds to chorus, bridge dips)'), ('off', 'Off')],
+                help='A short build or dip in the last bars before a rise in level. Bars and per-section overrides can be set in the script.'),
+            sel('curve.balance', 'Balance', [('none', 'The entry\'s own')] + [(k, k.replace('_', ' ')) for k in CV.BALANCE],
+                help='Splits the same energy between sound and activity.')]),
         dict(id='harmony', label='Harmony', help='Step 3: the engine chooses every chord. 0.5 reproduces the measured corpus behaviour.', fields=[
             dict(path='harmony.rates', label='Chord lengths', type='multi', choices=RATES,
                  help='Which chord lengths the engine may use.'),

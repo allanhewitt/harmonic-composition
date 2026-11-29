@@ -1,0 +1,86 @@
+"""The curve stage inside the generator: off by default, recorded when on, carried by the script and the API."""
+import copy
+import pytest
+import composition_generator as C
+import piece as P
+
+SONG = dict(composition='t', key='C major', tempo='100', meter='4/4', length='64', seed='7')
+
+
+def strip(ctx):
+    return {k: v for k, v in ctx.items() if k != 'curve'}
+
+
+@pytest.mark.parametrize('model', ['verse_chorus', 'aaba', 'cyclic', 'through_composed', 'modular', 'arch', 'evolving'])
+def test_no_curve_leaves_compose_unchanged(model):
+    st = dict(model=model)
+    a, ra = C.compose(SONG, st)
+    for off in (None, {}, dict(curve='none'), dict(curve='none', lead_in='auto', balance='none')):
+        b, rb = C.compose(SONG, st, curve=off)
+        assert b == a and 'curve' not in b and rb == ra
+
+
+def test_curve_adds_plan_to_context():
+    ctx, _ = C.compose(SONG, dict(model='verse_chorus'), curve=dict(curve='auto'))
+    c = ctx['curve']
+    assert c['choice']['mode'] and c['plan']['bars'] == ctx['global_parameters']['length']
+    assert len(c['plan']['sections']) == len(ctx['sections'])
+    assert len(c['plan']['curves']['energy']) == c['plan']['bars']
+
+
+def test_form_led_curve_keeps_the_structure():
+    plain, _ = C.compose(SONG, dict(model='verse_chorus'))
+    withc, _ = C.compose(SONG, dict(model='verse_chorus'), curve=dict(curve='auto', lead_in='auto', balance='sustained'))
+    assert withc['sections'] == plain['sections'] and strip(withc) == plain
+
+
+def test_curve_is_reproducible_and_lead_in_balance_pass_through():
+    s = dict(curve='song_role', lead_in='off', balance='busy')
+    a, _ = C.compose(SONG, dict(model='verse_chorus'), curve=s)
+    b, _ = C.compose(SONG, dict(model='verse_chorus'), curve=s)
+    assert a['curve'] == b['curve']
+    assert a['curve']['choice']['balance'] == 'busy'
+    assert not a['curve']['choice']['lead_in'] or a['curve']['choice']['lead_in'] in ('off', 'none', None)
+
+
+def test_bad_curve_names_are_errors():
+    with pytest.raises(ValueError):
+        C.compose(SONG, dict(model='verse_chorus'), curve=dict(curve='nonsense'))
+    with pytest.raises(ValueError):
+        C.compose(SONG, dict(model='verse_chorus'), curve=dict(curve='auto', balance='nonsense'))
+
+
+def test_script_defaults_are_off_and_section_is_known():
+    assert 'curve' in P.SECTIONS
+    assert P.defaults()['curve'] == dict(curve='none', lead_in='auto', balance='none')
+    cfg = P.parse('piece: {title: x}\ncurve: {curve: auto}\n')
+    assert cfg['curve']['curve'] == 'auto' and cfg['curve']['balance'] == 'none'
+
+
+def test_resolved_script_records_the_choice_and_reloads():
+    cfg = P.parse('piece: {title: x, length: 48, seed: 3}\nstructure: {model: verse_chorus}\ncurve: {curve: auto}\n')
+    ctx, result = C.compose(dict(composition='x', key='C major', tempo='100', meter='4/4', length='48', seed='3'),
+                            cfg['structure'], cfg['harmony'], curve=cfg['curve'])
+    out = P.resolve(cfg, ctx, result)
+    assert out['curve']['curve'] == 'auto' and out['curve']['chosen']['mode']
+    again = P.parse(P.dump(out))
+    assert again['curve']['chosen'] == out['curve']['chosen']
+    ctx2, _ = C.compose(dict(composition='x', key='C major', tempo='100', meter='4/4', length='48', seed='3'),
+                        again['structure'], again['harmony'], curve=again['curve'])
+    assert ctx2['curve'] == ctx['curve']
+
+
+def test_piece_output_is_identical_with_curve_off():
+    base = P.parse('piece: {title: x, length: 64, seed: 5}\nstructure: {model: verse_chorus}\n')
+    on = copy.deepcopy(base)
+    on['curve']['curve'] = 'auto'
+    ctx0, res0, doc0, plan0 = P.build(base)
+    ctx1, res1, doc1, plan1 = P.build(on)
+    assert strip(ctx1) == ctx0 and plan0 == plan1
+    assert [p['notes'] for p in doc0['parts']] == [p['notes'] for p in doc1['parts']]   # the density plan does not follow yet
+
+
+def test_lead_in_none_is_accepted_as_off():
+    a, _ = C.compose(SONG, dict(model='verse_chorus'), curve=dict(curve='song_role', lead_in='none'))
+    b, _ = C.compose(SONG, dict(model='verse_chorus'), curve=dict(curve='song_role', lead_in='off'))
+    assert a['curve']['plan'] == b['curve']['plan']
