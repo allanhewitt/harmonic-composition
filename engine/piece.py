@@ -9,6 +9,8 @@ Anything left out of the script takes its default. Next to the outputs the runne
 Sections of the script (all optional except piece):
   piece          title, key, tempo, meter, length, seed            (step 1)
   structure      form model and its settings                       (step 2)
+  curve          overall curves (sound, activity, energy, order, similarity): curve (none by default, auto,
+                 random or a library entry), lead_in (auto, off, on, bars or overrides), balance (none or a preset)
   harmony        harmonic engine settings                          (step 3)
   pads           pad2 / pad3 settings                              (step 4)
   orchestration  constant pad, density contour, randomness, seed   (shared density plan)
@@ -35,7 +37,7 @@ import notation as N
 import midi_export as MX
 
 VERSION = '0.0.1'
-SECTIONS = ('piece', 'structure', 'harmony', 'pads', 'orchestration', 'bass', 'lines', 'sequencers', 'rhythm', 'drums', 'density',
+SECTIONS = ('piece', 'structure', 'curve', 'harmony', 'pads', 'orchestration', 'bass', 'lines', 'sequencers', 'rhythm', 'drums', 'density',
             'output')
 
 
@@ -43,6 +45,7 @@ def defaults():
     return dict(
         piece=dict(title='Untitled piece', key='C major', tempo=100, meter='4/4', length=64, seed=42),
         structure=copy.deepcopy(C.STRUCTURE_DEFAULTS),
+        curve=dict(curve='none', lead_in='auto', balance='none'),
         harmony={},
         pads=PT.default_settings(),
         orchestration=copy.deepcopy(O.DEFAULTS),
@@ -73,15 +76,18 @@ def build(cfg):
     pc = cfg['piece']
     song = dict(composition=str(pc['title']), key=str(pc['key']), tempo=str(pc['tempo']), meter=str(pc['meter']),
                 length=str(pc['length']), seed=str(pc['seed']))
-    ctx, result = C.compose(song, cfg['structure'], cfg['harmony'])
+    ctx, result = C.compose(song, cfg['structure'], cfg['harmony'], curve=cfg.get('curve'))
     doc = PT.generate_parts(result, cfg['pads'])
+    orch = dict(cfg['orchestration'])
+    if orch.get('contour') == 'curve':                    # the density plan follows the energy curve
+        orch['energy'] = ((ctx.get('curve') or {}).get('plan') or {}).get('curves', {}).get('energy')
     plan = None
     if len([p for p in doc['parts'] if p['kind'] == 'pad']) == 2:
-        doc = O.arrange_pads(doc, result, cfg['orchestration'])
+        doc = O.arrange_pads(doc, result, orch)
         plan = doc['orchestration']['plan']
     else:
         top = 5
-        plan = O.plan_levels(result, top, dict(O.DEFAULTS, **cfg['orchestration']))
+        plan = O.plan_levels(result, top, dict(O.DEFAULTS, **orch))
     extra = []
     if cfg['lines'].get('enabled', True):
         lset = {k: v for k, v in cfg['lines'].items() if k in LN.LINES}
@@ -126,6 +132,12 @@ def resolve(cfg, ctx, result):
     for k in ('key', 'tempo', 'meter', 'length', 'seed'):
         if k in g:
             out['piece'][k] = g[k]
+    chosen = (ctx or {}).get('curve')
+    if chosen:                                   # what the curve setting came to (reloading the setting gives the same)
+        ch = chosen['choice']
+        out['curve'] = dict(out.get('curve') or {}, chosen=dict(
+            mode=ch['mode'], entries=ch['entries'], chain=ch['chain'], shape_led=ch['shape_led'],
+            lead_in=ch['lead_in'], balance=ch['balance']))
     out['harmony'] = {k: v for k, v in result['settings'].items() if k not in ('key', 'tempo', 'meter', 'seed')}
     return out
 

@@ -112,6 +112,7 @@ function renderResults(r) {
     + r.parts.map(p => `<tr><td>${esc(p.name)}</td><td>${p.channel}</td><td>${p.notes}</td><td>${p.lowest ?? '–'}–${p.highest ?? '–'}</td>`
       + `<td>${p.kept == null ? '–' : Math.round(p.kept * 100) + '%'}</td></tr>`).join('') + '</tbody></table>';
   renderPlan(r);
+  renderCurves(r);
 }
 
 function renderPlan(r) {
@@ -127,6 +128,31 @@ function renderPlan(r) {
   });
   svg += '</svg>';
   $('#plan').innerHTML = `<div class="plan">${svg}</div><p class="muted">Bars are the level used in each phrase; dashed lines are the target from the chosen shape.</p>`;
+}
+
+function renderCurves(r) {
+  const c = r.curves;
+  if (!c) { $('#curves').innerHTML = '<p class="muted">No curves were used. Choose a curve in the Curves menu (step 2) and generate again.</p>'; return; }
+  const W = 900, H = 200, top = 12, bottom = 34, left = 28, bars = c.bars;
+  const x = b => left + b / bars * (W - left - 8), y = v => top + (1 - v) * (H - top - bottom);
+  const line = (vals, cls) => `<polyline class="${cls}" fill="none" points="${vals.map((v, i) => `${x(i + 0.5).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}"/>`;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Sound, activity and energy curves over the piece">`;
+  [0, 0.5, 1].forEach(v => { svg += `<text x="4" y="${y(v) + 4}">${v}</text><line class="target" x1="${left}" x2="${W - 8}" y1="${y(v)}" y2="${y(v)}"/>`; });
+  c.sections.forEach(s => {
+    svg += `<line class="target" x1="${x(s.start)}" x2="${x(s.start)}" y1="${top}" y2="${H - bottom}"/>`;
+    svg += `<text x="${x(s.start) + 2}" y="${H - 8}">${esc(s.identity)} ${s.occurrence}</text>`;
+  });
+  svg += line(c.curves.sound, 'c-sound') + line(c.curves.activity, 'c-activity') + line(c.curves.energy, 'c-energy') + '</svg>';
+  const ids = [...new Set(Object.values(c.entries || {}))];
+  const what = c.chain ? c.chain.map(e => e.entry.replace(/_/g, ' ')).join(' then ') : ids.map(e => e.replace(/_/g, ' ')).join(', ');
+  const rows = c.sections.map(s => `<tr><td>${esc(s.identity)} ${s.occurrence}</td><td>${s.bars}</td><td>${s.sound.toFixed(2)}</td><td>${s.activity.toFixed(2)}</td>`
+    + `<td>${s.energy.toFixed(2)}</td><td>${s.balance.toFixed(2)}</td><td>${s.order.toFixed(2)}</td><td>${s.similarity.toFixed(2)}</td></tr>`).join('');
+  $('#curves').innerHTML = `<p class="muted">Curve: ${esc(what)} (${c.shape_led ? 'shape-led' : 'form-led'}${c.balance != null ? ', balance ' + esc(c.balance) : ''}). `
+    + 'Lines: sound, activity and energy (the mean of the two). The curves are recorded with the piece. '
+    + (c.density ? 'The density plan follows the energy curve.' : 'The density plan does not follow them (set the Density plan shape to follow the energy curve).') + '</p>'
+    + `<div class="plan curves">${svg}</div>`
+    + '<table><thead><tr><th>Section</th><th>Bars</th><th>Sound</th><th>Activity</th><th>Energy</th><th>Balance</th><th>Order</th><th>Similarity</th></tr></thead>'
+    + `<tbody>${rows}</tbody></table>`;
 }
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

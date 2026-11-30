@@ -65,11 +65,22 @@ def plan_levels(result, top, cfg):
         raise ValueError(f'Density range must lie within 1-{top}.')
     r = float(cfg['randomness'])
     secs = result['sections']
+    bds = boundaries(result)
+    energy = None
+    if cfg['contour'] == 'curve':                                       # follow the overall energy curve (see curves.py)
+        energy = cfg.get('energy')
+        if not energy:
+            raise ValueError("Density shape 'curve' needs an overall curve: choose one in the Curves menu "
+                             "(script: curve: {curve: auto}).")
     plan, level, remembered = [], None, {}
-    for bd in boundaries(result):
+    for k, bd in enumerate(bds):
         sec = secs[bd['section']]
         key = sec['identity']
-        if bd['first'] and key in remembered:
+        if energy is not None:
+            end = bds[k + 1]['bar'] if k + 1 < len(bds) else len(energy)
+            seg = energy[bd['bar']:max(end, bd['bar'] + 1)]             # mean energy over the phrase
+            target = lo + round(max(0.0, min(1.0, sum(seg) / len(seg))) * (hi - lo))
+        elif bd['first'] and key in remembered:
             target = remembered[key]                                    # related repeat
         else:
             target = lo + round(contour_value(cfg['contour'], sec, bd['section'], len(secs)) * (hi - lo))
@@ -87,7 +98,7 @@ def plan_levels(result, top, cfg):
             elif u < 0.5 * r * scale:
                 level += rng.choice((-1, 1))                            # drift off target
         level = max(lo, min(hi, level))
-        if bd['first']:
+        if bd['first'] and energy is None:
             remembered[key] = level
         plan.append(dict(bd, level=level, target=target))
     return plan

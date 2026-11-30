@@ -29,6 +29,13 @@ structure:      # step 2 (GCL Version One v0.3 form models)
   symmetry: 60
   repeats_keep_shape: true
   explicit: "intro 8\nverse 16\n..."   # used by model: explicit
+curve:          # optional overall curves (sound, activity, energy, balance, order, similarity); off by default
+  curve: none             # none, auto (suits the form), random, an entry id (song_role, arch, ...), a dict per curve, or a chain
+  lead_in: auto           # auto, off (none also works), on, a number of bars, or {bars: 2, overrides: {3: 'dip:1'}}
+  balance: none           # none, neutral, sustained, busy, sustained_to_busy, busy_to_sustained, alternate, a number or a list
+                          # the resolved script adds curve.chosen (read-only). With a curve chosen the structure may follow a
+                          # shape's turning points (free forms), and the density plan can follow the energy curve
+                          # (orchestration contour: curve).
 harmony:        # step 3: any harmonic engine setting (see engine/harmonic_engine.py DEFAULT_SETTINGS)
   rates: ['1/4', '1/2']   # chords per bar allowed: 1/4 = four-bar chords ... 4 = quarter-bar chords
   interest: 0.5
@@ -38,7 +45,7 @@ pads:           # step 4
   pad3: {enabled: true, voicing: smooth, articulation: hold, low: 55, high: 76, velocity: 60}
 orchestration:  # the shared density plan (levels 1-5) used by pads, bass and lines
   constant: pad2          # this pad plays throughout
-  contour: role           # role, rising, arch, flat
+  contour: role           # role, rising, arch, flat, curve (follow the energy curve; needs curve: set above)
   randomness: 0.5
   phrase_changes: 0.5     # 0 = change only at section starts
   low: 1
