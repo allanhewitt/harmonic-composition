@@ -6,7 +6,8 @@ are the Arrange export; this is the Session export. Both come from the same part
 
 Written into `<stem>_live/`:
   parts/NN Part name/SS Section.mid    one clip per part per section, starting at tick 0, exactly one section long.
-                                       A part that is silent in a section gets no file (an empty slot in Live).
+                                       A part that is silent in a section gets an empty clip, so every part folder holds one
+                                       file per section and dragging a folder onto a track lines up (empty_clips: false skips it).
   scenes/SS Section.mid                every part of one section as a multitrack file, to create the tracks on first import
   <stem>_launch_sheet.md               scene order, start bar, bars, key, clips, boundary notes, set-up steps
   <stem>_live_manifest.json            the same for scripts, with every boundary note
@@ -33,7 +34,7 @@ import notation as N
 VERSION = '0.1.0'
 POLICIES = ('carry', 'cut', 'trim')
 DEFAULTS = dict(enabled=False, boundary='carry', per_part={'drums': 'cut'}, min_remainder_beats=1.0, carry_velocity=0.85,
-                trim_gap_ticks=30, anchor=True, conductor=True, empty_clips=False, scene_files=True)
+                trim_gap_ticks=30, anchor=True, conductor=True, empty_clips=True, scene_files=True)
 
 
 def check(cfg):
@@ -133,7 +134,7 @@ def write(result, doc, folder, stem, cfg=None, title='Harmonic composition'):
         return MX.part_track(p, spans[k][1] - spans[k][0], anchor=cfg['anchor'])
 
     for k, nm in enumerate(names):
-        clips = []
+        clips, sounding = [], 0
         for i, p in enumerate(doc['parts']):
             if not per_part[i][k] and not cfg['empty_clips']:
                 continue
@@ -143,6 +144,7 @@ def write(result, doc, folder, stem, cfg=None, title='Harmonic composition'):
             f.write_bytes(MX.midi_file(([heads[k]] if heads[k] else []) + [track(i, k)]))
             paths.append(f)
             clips.append(str(f.relative_to(folder)).replace('\\', '/'))
+            sounding += bool(per_part[i][k])
         scene_file = None
         if cfg['scene_files']:
             d = folder / 'scenes'
@@ -152,7 +154,7 @@ def write(result, doc, folder, stem, cfg=None, title='Harmonic composition'):
             paths.append(f)
             scene_file = str(f.relative_to(folder)).replace('\\', '/')
         manifest_scenes.append(dict(index=k + 1, name=nm, start_bar=secs[k]['start'] + 1, bars=secs[k]['bars'], key=keys[k],
-                                    clips=clips, scene_file=scene_file))
+                                    clips=clips, sounding=sounding, scene_file=scene_file))
     manifest = folder / f'{stem}_live_manifest.json'
     manifest.write_text(json.dumps(dict(
         schema='gcl-live-export-0.1', writer_version=VERSION, title=title, tempo=doc['tempo'], meter=doc['meter'], ppq=H.PPQ,
@@ -173,18 +175,18 @@ def launch_sheet(result, doc, stem, title, names, keys, scenes, report, cfg):
     lines = [f'# {title}: Live launch sheet', '',
              f"{result['settings']['key']} · {doc['tempo']} bpm · {doc['meter']} · {doc['end_tick'] // bt} bars · "
              f"{len(names)} scenes · {len(doc['parts'])} parts. Seed {seed}. Resolved script: `{stem}_resolved.yaml`.", '',
-             '## Scenes', '', '| Scene | Section | Start bar | Bars | Key | Clips | Carried in | Cut at end |', '|---|---|---|---|---|---|---|---|']
+             '## Scenes', '', '| Scene | Section | Start bar | Bars | Key | Clips | With notes | Carried in | Cut at end |', '|---|---|---|---|---|---|---|---|---|']
     for sc in scenes:
         k = sc['index'] - 1
         carried = sum(1 for r in report if r['action'] == 'carried' and r['join'] == k)
         cut = sum(1 for r in report if r['action'] != 'carried' and r['join'] == k + 1)
-        lines.append(f"| {sc['index']} | {sc['name']} | {sc['start_bar']} | {sc['bars']} | {sc['key']} | {len(sc['clips'])} | {carried} | {cut} |")
+        lines.append(f"| {sc['index']} | {sc['name']} | {sc['start_bar']} | {sc['bars']} | {sc['key']} | {len(sc['clips'])} | {sc['sounding']} | {carried} | {cut} |")
     lines += ['', '## Tracks (in order)', '', '| No. | Part | Channel | Boundary policy |', '|---|---|---|---|']
     for i, p in enumerate(doc['parts']):
         lines.append(f"| {i + 1:02d} | {p['name']} | {p['channel'] + 1} | {policy_for(p, cfg)} |")
     lines += ['', '## Set-up in Live', '',
               '1. Import the first file in `scenes/` to create the tracks (one per part), then delete its clips if you prefer.',
-              '2. Drop each part folder in `parts/` onto its track. The files fill consecutive scenes, one section per scene.',
+              '2. Drop each part folder in `parts/` onto its track. The files fill consecutive scenes, one section per scene. A part that is silent in a section has an empty clip, so the rows stay aligned ("With notes" above counts the clips that sound).',
               '3. Select all clips and set Follow Action to Next, so each clip advances at the end of its section. Set the last scene to Stop.',
               '4. Name the scenes by hand (a MIDI file cannot carry names) from the table above.',
               '5. Stage two in Live: mute clips to thin the arrangement, duplicate scenes for variations, reorder scenes.', '',
