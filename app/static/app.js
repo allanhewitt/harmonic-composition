@@ -20,6 +20,7 @@ function setPath(obj, path, value) {
   const keys = path.split('.'); let o = obj;
   keys.slice(0, -1).forEach(k => { if (o[k] == null || typeof o[k] !== 'object') o[k] = {}; o = o[k]; });
   if (value === undefined) delete o[keys.at(-1)]; else o[keys.at(-1)] = value;
+  if (typeof renderStages === 'function') renderStages();
 }
 
 // ---- menus
@@ -92,7 +93,7 @@ async function showScript() {
 }
 async function applyScript(text) {
   const r = await api('/api/script/parse', { method: 'POST', body: JSON.stringify({ yaml: text }) });
-  config = r.config; renderSettings(); await showScript();
+  config = r.config; renderSettings(); renderStages(); await showScript();
 }
 
 // ---- results
@@ -165,13 +166,152 @@ function renderCurves(r) {
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+
+// ---- stages: song and curves -> structure -> harmony -> parts, each reviewed and accepted before the next
+const GATES = [
+  { id: 'curves', label: 'Song and curves', tab: 'curves' },
+  { id: 'structure', label: 'Structure', tab: 'structure' },
+  { id: 'harmony', label: 'Harmony', tab: 'chart' },
+  { id: 'parts', label: 'Parts', tab: 'score' },
+];
+const accepted = {};            // gate id -> the key of the settings it was accepted with
+let previews = {};              // 'structure' | 'harmony' -> { keys: {gate: key}, data }
+let viewGate = 'curves';
+
+const part = (...paths) => JSON.stringify(paths.map(p => getPath(config, p) ?? null));
+function keyOf(id) {
+  const keys = {
+    curves: () => part('piece', 'curve', 'structure.model'),
+    structure: () => keyOf('curves') + part('structure', 'stages.structure_variant', 'orchestration'),
+    harmony: () => keyOf('structure') + part('harmony', 'stages.harmony_variant'),
+    parts: () => keyOf('harmony') + JSON.stringify(config),
+  };
+  return keys[id]();
+}
+function gateState(id) {
+  const pv = id === 'harmony' ? previews.harmony : previews.structure;
+  if (accepted[id] != null) return accepted[id] === keyOf(id) ? 'accepted' : 'stale';
+  return pv && pv.keys[id] === keyOf(id) ? 'previewed' : 'not run';
+}
+const gatesOn = () => $('#gates-on').checked;
+function currentGate() { return (GATES.find(g => gateState(g.id) !== 'accepted') || GATES[3]).id; }
+
+function renderStages() {
+  const bar = $('#stage-bar'); if (!bar) return;
+  const cur = currentGate();
+  bar.innerHTML = GATES.map((g, i) => {
+    const st = gateState(g.id);
+    const text = g.id === 'parts' ? (last && st !== 'stale' ? 'generated' : 'not run') : st;
+    return `<li class="${st} ${g.id === viewGate ? 'current' : ''}" data-gate="${g.id}" tabindex="0" role="button">`
+      + `<b>${i + 1}. ${g.label}</b><span class="state">${g.id === cur ? 'up next · ' : ''}${text}</span></li>`;
+  }).join('');
+  bar.querySelectorAll('li').forEach(li => { li.onclick = () => { viewGate = li.dataset.gate; showGate(); renderStages(); }; });
+  renderStageActions();
+}
+
+function renderStageActions() {
+  const box = $('#stage-actions'); box.innerHTML = '';
+  const g = viewGate, st = gateState(g);
+  const btn = (label, fn, cls = '') => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+    if (cls) b.className = cls; b.onclick = fn; box.append(b); return b; };
+  const note = t => { const n = document.createElement('span'); n.className = 'note'; n.textContent = t; box.append(n); };
+  if (g === 'parts') {
+    note('Generate parts builds the score, MIDI files and density plan from the accepted stages.');
+    return;
+  }
+  btn(st === 'not run' || st === 'stale' ? 'Preview' : 'Refresh', () => runPreview(g));
+  btn(g === 'curves' ? 'New seed' : 'New variant', () => newVariant(g));
+  const ok = btn('Accept', () => acceptGate(g), 'primary');
+  ok.disabled = st !== 'previewed';
+  note(st === 'accepted' ? 'Accepted. Changing earlier settings will mark this stale.'
+    : st === 'stale' ? 'Settings changed since this was accepted. Preview and accept again.'
+    : st === 'previewed' ? 'Review it, then accept to move on, or take a new variant.' : 'Preview to see this stage.');
+}
+
+function showGate() { const g = GATES.find(x => x.id === viewGate); if (g && g.id !== 'parts') selectTab(g.tab); }
+
+async function runPreview(gate) {
+  const stage = gate === 'harmony' ? 'harmony' : 'structure';
+  status('Previewing…');
+  try {
+    const data = await api('/api/preview', { method: 'POST', body: JSON.stringify({ config, stage }) });
+    const keys = stage === 'harmony' ? { harmony: keyOf('harmony') } : { curves: keyOf('curves'), structure: keyOf('structure') };
+    previews[stage] = { keys, data };
+    if (stage === 'harmony') { $('#chart').textContent = data.chart; }
+    else { renderStructure(data); renderCurves(data); renderPlan(data); }
+    showGate(); renderStages();
+    status(stage === 'harmony' ? 'Harmony previewed. Accept it to go on to parts.'
+      : `Previewed ${data.bars} bars in ${data.sections.length} sections.`, 'ok');
+  } catch (e) { status(e.message, 'error'); }
+}
+
+function newVariant(gate) {
+  if (gate === 'curves') { setPath(config, 'piece.seed', Math.floor(Math.random() * 9000) + 1000); renderSettings(); }
+  else if (gate === 'structure') setPath(config, 'stages.structure_variant', (getPath(config, 'stages.structure_variant') || 0) + 1);
+  else setPath(config, 'stages.harmony_variant', (getPath(config, 'stages.harmony_variant') || 0) + 1);
+  runPreview(gate);
+}
+
+function acceptGate(gate) {
+  accepted[gate] = keyOf(gate);
+  viewGate = currentGate(); renderStages(); showGate();
+  status(viewGate === 'parts' ? 'All three stages accepted. Choose Generate parts.' : `Accepted. Next: ${GATES.find(g => g.id === viewGate).label}.`, 'ok');
+}
+
+const PALETTE = ['#2f5d8a', '#8a4f2f', '#3f7a4f', '#7a3f6f', '#6a6a2a', '#2f7a7a', '#8a2f4f', '#4f4f8a'];
+function renderStructure(r) {
+  const W = 900, left = 28, right = 8, bars = r.bars, x = b => left + b / bars * (W - left - right);
+  const ids = [...new Set(r.sections.map(s => s.identity))];
+  const colour = id => PALETTE[ids.indexOf(id) % PALETTE.length];
+  const yBlock = 6, hBlock = 40, yCurve = 70, hCurve = 90, yDens = 190, hDens = 70, H = yDens + hDens + 24;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Structure timeline: sections, phrases, curves and density plan">`;
+  r.sections.forEach(s => {
+    svg += `<rect class="sec" x="${x(s.start)}" y="${yBlock}" width="${x(s.start + s.bars) - x(s.start)}" height="${hBlock}" fill="${colour(s.identity)}"><title>${esc(s.identity)} ${s.occurrence}: bars ${s.start + 1}–${s.start + s.bars} (${s.bars} bars, phrases ${s.phrases.join('+')})</title></rect>`;
+    const w = x(s.start + s.bars) - x(s.start);
+    if (w > 34) svg += `<text class="lab" x="${x(s.start) + 4}" y="${yBlock + 16}">${esc(s.identity)} ${s.occurrence}</text><text class="lab" x="${x(s.start) + 4}" y="${yBlock + 32}">${s.bars}</text>`;
+    let b = s.start; s.phrases.slice(0, -1).forEach(n => { b += n; svg += `<line class="phr" x1="${x(b)}" x2="${x(b)}" y1="${yBlock + 24}" y2="${yBlock + hBlock}"/>`; });
+    svg += `<text x="${x(s.start) + 2}" y="${yDens + hDens + 16}">${s.start + 1}</text>`;
+  });
+  const yv = v => yCurve + (1 - v) * hCurve;
+  const c = r.curves;
+  if (c) {
+    [0, 0.5, 1].forEach(v => { svg += `<text x="4" y="${yv(v) + 4}">${v}</text><line class="plan target" x1="${left}" x2="${W - right}" y1="${yv(v)}" y2="${yv(v)}"/>`; });
+    const line = (vals, cls) => `<polyline class="${cls}" points="${vals.map((v, i) => `${x(i + 0.5).toFixed(1)},${yv(v).toFixed(1)}`).join(' ')}"/>`;
+    svg += line(c.curves.sound, 'c-sound') + line(c.curves.activity, 'c-activity') + line(c.curves.energy, 'c-energy');
+  } else svg += `<text x="${left}" y="${yCurve + 30}">No curve chosen (Curves menu).</text>`;
+  const yl = lv => yDens + (5 - lv) / 5 * hDens;
+  const split = (r.plan || []).some(p => p.sound_level != null);
+  (r.plan || []).forEach((p, i) => {
+    const end = i + 1 < r.plan.length ? r.plan[i + 1].bar : bars + 1;
+    const x0 = x(p.bar - 1) + 1, w = Math.max(1, x(end - 1) - x(p.bar - 1) - 2);
+    if (split) { const h = w / 2 - 0.5;
+      svg += `<rect class="dens" x="${x0}" y="${yl(p.sound_level)}" width="${h}" height="${yDens + hDens - yl(p.sound_level)}"><title>Bars ${p.bar}–${end - 1}: sound level ${p.sound_level}</title></rect>`;
+      svg += `<rect class="dens act" x="${x0 + h + 1}" y="${yl(p.activity_level)}" width="${h}" height="${yDens + hDens - yl(p.activity_level)}"><title>Bars ${p.bar}–${end - 1}: activity level ${p.activity_level}</title></rect>`;
+    } else svg += `<rect class="dens plain" x="${x0}" y="${yl(p.level)}" width="${w}" height="${yDens + hDens - yl(p.level)}"><title>Bars ${p.bar}–${end - 1}: level ${p.level}</title></rect>`;
+  });
+  svg += `<text x="4" y="${yDens + 10}">5</text><text x="4" y="${yDens + hDens}">0</text></svg>`;
+  const legend = '<div class="legend"><span>Top: sections (colour = identity, ticks = phrases, number = bars)</span>'
+    + (c ? '<span><i style="background:#1f6f8b"></i>sound</span><span><i style="background:#b5651d"></i>activity</span><span><i style="background:currentColor"></i>energy</span>' : '')
+    + `<span>Bottom: density level per phrase${split ? ' (left sound, right activity)' : ''}, five-level scale</span></div>`;
+  const rows = r.sections.map(s => `<tr><td>${esc(s.identity)} ${s.occurrence}</td><td>${s.start + 1}</td><td>${s.bars}</td><td>${s.phrases.join(' + ')}</td></tr>`).join('');
+  const target = r.length_target && r.length_target !== r.bars ? ` (asked for ${esc(r.length_target)})` : '';
+  $('#structure').innerHTML = `<p class="muted">${r.bars} bars${target}, ${esc(r.meter)}, ${esc(r.tempo)} bpm, ${esc(r.key)}, seed ${esc(r.seed)}.</p>`
+    + `<div class="timeline">${svg}</div>${legend}`
+    + '<table><thead><tr><th>Section</th><th>Starts at bar</th><th>Bars</th><th>Phrases</th></tr></thead>'
+    + `<tbody>${rows}</tbody></table>`;
+}
+
 // ---- actions
 async function generate() {
+  if (gatesOn() && currentGate() !== 'parts') {
+    viewGate = currentGate(); renderStages(); showGate();
+    status(`Review the stages first: ${GATES.find(g => g.id === viewGate).label} is next. Untick "Review each stage" to skip.`, 'error'); return;
+  }
   const b = $('#generate'); b.disabled = true; status('Generating…');
   try {
     const t0 = performance.now();
     const r = await api('/api/generate', { method: 'POST', body: JSON.stringify({ config, score: true }) });
-    renderResults(r);
+    renderResults(r); renderStages();
     const secs = ((performance.now() - t0) / 1000).toFixed(1);
     if (r.export_error) status(`Generated ${r.bars} bars in ${secs} s. ${r.export_error}`, 'error');
     else status(`Generated ${r.bars} bars in ${secs} s.` + (r.exported ? ` Copied to ${r.exported}.` : ''), 'ok');
@@ -200,6 +340,8 @@ async function init() {
   await loadList();
   document.querySelectorAll('.tabs button').forEach(b => { b.onclick = () => selectTab(b.dataset.tab); });
   $('#generate').onclick = generate;
+  $('#gates-on').onchange = renderStages;
+  renderStages();
   $('#apply-script').onclick = () => applyScript($('#script').value).then(() => status('Script applied.', 'ok')).catch(e => status(e.message, 'error'));
   $('#refresh-script').onclick = () => showScript();
   $('#examples').onchange = async e => {

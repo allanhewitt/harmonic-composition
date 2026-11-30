@@ -21,16 +21,22 @@
     <button id="save" type="button">Save script</button>
     <label class="button">Upload script<input id="upload" type="file" accept=".yaml,.yml" hidden></label>
     <button id="download-script" type="button">Download script</button>
-    <button id="generate" type="button" class="primary">Generate</button>
+    <button id="generate" type="button" class="primary">Generate parts</button>
   </div>
 </header>
 <p id="status" class="status" role="status" aria-live="polite"></p>
+<section class="stages" aria-label="Stages">
+  <ol id="stage-bar" class="stage-bar"></ol>
+  <div id="stage-actions" class="stage-actions"></div>
+  <label class="inline gate-toggle"><input id="gates-on" type="checkbox" checked> Review each stage before parts are generated</label>
+</section>
 <main class="layout">
   <aside id="settings" class="settings" aria-label="Settings"></aside>
   <section class="results" aria-label="Results">
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="score" aria-selected="true">Score</button>
       <button role="tab" data-tab="chart">Chart</button>
+      <button role="tab" data-tab="structure">Structure</button>
       <button role="tab" data-tab="curves">Curves</button>
       <button role="tab" data-tab="plan">Density plan</button>
       <button role="tab" data-tab="parts">Parts</button>
@@ -39,6 +45,7 @@
     <div id="files" class="files"></div>
     <div class="tab" data-panel="score"><div id="score" class="score"><p class="muted">Generate to see the score.</p></div></div>
     <div class="tab" data-panel="chart" hidden><pre id="chart" class="chart"></pre></div>
+    <div class="tab" data-panel="structure" hidden><div id="structure"><p class="muted">Preview stage 2 to see the structure.</p></div></div>
     <div class="tab" data-panel="curves" hidden><div id="curves"></div></div>
     <div class="tab" data-panel="plan" hidden><div id="plan"></div></div>
     <div class="tab" data-panel="parts" hidden><div id="parts"></div></div>
