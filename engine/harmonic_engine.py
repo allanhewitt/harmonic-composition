@@ -938,6 +938,10 @@ DEFAULT_SETTINGS = dict(
     recolour_returns=0.0,              # chance a return's colour is re-sampled (development by colour)
     phrase_form='auto',                # 'auto' or a pattern such as 'aaba'
     policies={},                       # optional repeat treatment per section index: exact, extend, compress, vary, variant, independent
+    style='song',                      # 'song' (corpus phrases, cadences) or 'loop' (held chord loops in the home key, see LOOPS)
+    loop='auto',                       # style loop: a LOOPS id, 'auto' (chosen from the seed) or your own, e.g. '1:4 4:4 b7:2 1:2'
+    loop_sections='same',              # style loop: 'same' loop in every new section, or 'vary' (each new section takes another)
+    loop_colour='plain',               # style loop: 'plain', 'add9' (add9 or madd9) or 'sus2' on every major and minor chord
 )
 
 
@@ -965,6 +969,14 @@ def resolve_settings(settings):
         raise ValueError('Set at least one corpus weight.')
     if s['interest_contour'] not in INTEREST_CONTOURS:
         raise ValueError(f"interest_contour must be one of {', '.join(INTEREST_CONTOURS)}.")
+    if s['style'] not in ('song', 'loop'):
+        raise ValueError("style must be 'song' or 'loop'.")
+    if s['loop_sections'] not in ('same', 'vary'):
+        raise ValueError("loop_sections must be 'same' or 'vary'.")
+    if s['loop_colour'] not in LOOP_COLOURS:
+        raise ValueError(f"loop_colour must be one of {', '.join(LOOP_COLOURS)}.")
+    if str(s['loop']) != 'auto' and str(s['loop']) not in LOOPS:
+        parse_loop(s['loop'])
     if s['final_destination'] not in ('table', 'loop'):
         raise ValueError("final_destination must be 'table' or 'loop'.")
     if not 1 <= int(s['candidates']) <= 256 or not 1 <= int(s['top_k']) <= int(s['candidates']):
@@ -1883,6 +1895,12 @@ def apply_colour(sections, events_by_section, funcs, keys, s, tables, variant, l
         resample = rng.random() < s['recolour_returns']
         for r_i, run in enumerate(runs):
             token = run[0]['token']
+            if s['style'] == 'loop':          # loops carry their own colour; nothing is sampled
+                col = loop_colour(token, key, s)
+                for e in run:
+                    e['colour'] = copy.deepcopy(col)
+                    e['colour_origin'] = 'loop' if col else None
+                continue
             nxt = runs[r_i + 1][0]['token'] if r_i + 1 < len(runs) else None
             copied = None
             if src_runs is not None and not resample and r_i < len(src_runs) and src_runs[r_i]['token'] == token:
@@ -1949,6 +1967,98 @@ def validate(sections, events_by_section, s):
             pos += e['duration_ticks']
     if pos != sum(sec['bars'] for sec in sections) * bt:
         raise AssertionError('Harmony does not cover the whole structure.')
+
+
+# ---------------------------------------------------------------- loop style
+
+# DESIGN: held chord loops for slow, loop-based music (Tangerine Dream, The War on Drugs). Each loop gives
+# (token, bars) in the target key, one list for major-like keys (major, mixolydian) and one for minor-like keys
+# (minor, dorian). Tokens are degrees of the target mode ('4' is IV in major and dorian, iv in minor) or
+# explicit chords ('b7', 'b6', '5M'). A loop repeats to fill a section and restarts with each new section.
+LOOP_MODES = {'major': 'major', 'mixolydian': 'major', 'minor': 'minor', 'dorian': 'minor'}
+LOOP_COLOURS = ('plain', 'add9', 'sus2')
+LOOPS = {
+    'drone': dict(major=[('1', 8)], minor=[('1', 8)]),
+    'tonic_subdominant': dict(major=[('1', 4), ('4', 4)], minor=[('1', 4), ('4', 4)]),
+    'tonic_flat_seventh': dict(major=[('1', 4), ('b7', 4)], minor=[('1', 4), ('b7', 4)]),
+    'tonic_flat_sixth': dict(major=[('1', 4), ('b6', 4)], minor=[('1', 4), ('b6', 4)]),
+    'flat_six_flat_seven': dict(major=[('1', 2), ('b6', 2), ('b7', 2), ('1', 2)],
+                                minor=[('1', 2), ('b6', 2), ('b7', 2), ('1', 2)]),
+    'tonic_dominant_subdominant': dict(major=[('1', 2), ('5M', 2), ('4', 4)], minor=[('1', 2), ('b7', 2), ('4', 4)]),
+    'tonic_flat_seven_subdominant': dict(major=[('1', 2), ('b7', 2), ('4', 4)], minor=[('1', 2), ('b7', 2), ('b6', 4)]),
+    'sixth_fourth_tonic_fifth': dict(major=[('6', 2), ('4', 2), ('1', 2), ('5M', 2)],
+                                     minor=[('1', 2), ('b6', 2), ('3', 2), ('b7', 2)]),
+    'tonic_fourth_sixth_fifth': dict(major=[('1', 2), ('4', 2), ('6', 2), ('5M', 2)],
+                                     minor=[('1', 2), ('4', 2), ('b6', 2), ('b7', 2)]),
+}
+
+
+def parse_loop(text):
+    """'1:4 4:4 b7:2' -> [('1', 4), ('4', 4), ('b7', 2)]: chord token, then its length in bars."""
+    out = []
+    for part in str(text).split():
+        tok, _, bars = part.partition(':')
+        try:
+            n = Fraction(bars or '1')
+            token_chord(tok, 'C major')
+        except (ValueError, ZeroDivisionError):
+            raise ValueError(f"loop must be 'auto', one of {', '.join(LOOPS)}, or chords such as '1:4 4:4 b7:2' (token:bars).")
+        if n <= 0:
+            raise ValueError('Loop chord lengths must be above zero.')
+        out.append((tok, n))
+    if not out:
+        raise ValueError("loop must be 'auto', a loop name or chords such as '1:4 4:4'.")
+    return out
+
+
+def choose_loop(s, mode, identity, used, variant):
+    """The loop for a new section: (id, [(token, bars)])."""
+    spec = str(s['loop'])
+    cls = LOOP_MODES[mode]
+    if spec in LOOPS:
+        return spec, [(t, Fraction(b)) for t, b in LOOPS[spec][cls]]
+    if spec != 'auto':
+        return 'custom', parse_loop(spec)
+    ids = sorted(k for k in LOOPS if k != 'drone')
+    if s['loop_sections'] == 'vary':
+        pool = [k for k in ids if k not in used] or ids
+        rng = rng_for(s['seed'], 'loop:' + identity, variant)
+    else:
+        pool, rng = ids, rng_for(s['seed'], 'loop', variant)
+    pick = pool[rng.randrange(len(pool))]
+    return pick, [(t, Fraction(b)) for t, b in LOOPS[pick][cls]]
+
+
+def loop_events(sec, loop, bt):
+    """Chord events for a section: the loop repeated to the section's end, split at phrase boundaries."""
+    end = Fraction(sec['bars'])
+    edges, acc = [], Fraction(0)
+    for n in sec['phrases']:
+        acc += n
+        edges.append(acc)
+    events, pos, k = [], Fraction(0), 0
+    while pos < end:
+        token, bars = loop[k % len(loop)]
+        k += 1
+        stop = min(pos + bars, end)
+        a = pos
+        while a < stop:
+            pi = next(i for i, e in enumerate(edges) if e > a)
+            c = min(stop, edges[pi])
+            events.append(dict(phrase_index=pi, start_tick=int((sec['start'] + a) * bt), duration_ticks=int((c - a) * bt),
+                               token=token, origin='loop', model_quality=None))
+            a = c
+        pos = stop
+    return events
+
+
+def loop_colour(token, key, s):
+    fam = token_chord(token, key)[1]
+    if s['loop_colour'] == 'plain' or fam not in ('major', 'minor'):
+        return None
+    if s['loop_colour'] == 'add9':
+        return dict(suffix='add9' if fam == 'major' else 'madd9', kind='optional')
+    return dict(suffix='sus2', kind='optional')
 
 
 # ---------------------------------------------------------------- main entry point
@@ -2108,6 +2218,12 @@ def generate(structure, settings=None, tables=None, variant=0, previous=None, lo
     ref_mode = REFERENCE_MODE[target_mode]
     s['key'] = key_name(home_pc, ref_mode)
     s['_target_mode'] = target_mode
+    loop_style = s['style'] == 'loop'
+    if loop_style:
+        if target_mode not in LOOP_MODES:
+            raise ValueError(f"Style loop supports {', '.join(LOOP_MODES)} keys, not {target_mode}.")
+        # loops stay in the home key and repeat exactly: no substitutions, development or re-aimed endings
+        s.update(variation=0.0, variant_variation=0.0, development=0.0, recolour_returns=0.0, adapt_return_endings=False)
     to_target = lambda k: (key_name(parse_key(k)[0], target_mode)
                            if target_mode != ref_mode and parse_key(k)[1] == ref_mode else k)
     tables = tables or DEFAULT_TABLES  # read-only; never modified during generation
@@ -2125,6 +2241,8 @@ def generate(structure, settings=None, tables=None, variant=0, previous=None, lo
                 raise ValueError(f'Section {i + 1} is locked; unlock it before changing its structure.')
     bt = bar_ticks(s['meter'])
     keys = plan_keys(sections, funcs, s, tables)
+    if loop_style:
+        keys = [key_name(*parse_key(s['key']))] * len(sections)
     if locks:
         for i in locks:
             if previous['keys'][i] != to_target(keys[i]):
@@ -2169,9 +2287,11 @@ def generate(structure, settings=None, tables=None, variant=0, previous=None, lo
             kind = weighted_choice(rng, weights)
         nxt = 0 if final else i + 1
         destinations.append(dict(kind=kind, next_index=nxt if kind.startswith('lead') else None))
+    if loop_style:
+        destinations = [dict(kind='inherit', next_index=None) for _ in sections]
 
     events_by_section, info = {}, {}
-    used_endings = []
+    used_endings, used_loops = [], []
     for sec, f in zip(sections, funcs):
         i = sec['index']
         key = keys[i]
@@ -2237,6 +2357,11 @@ def generate(structure, settings=None, tables=None, variant=0, previous=None, lo
                         evs[j] = dict(evs[j], token=t, origin=o, model_quality=q)
             events_by_section[i] = evs
             info[i] = dict(source=src, policy=policy, retarget=retarget)
+        elif loop_style:
+            loop_id, loop = choose_loop(s, target_mode, sec['identity'], used_loops, variant)
+            used_loops.append(loop_id)
+            events_by_section[i] = loop_events(sec, loop, bt)
+            info[i] = dict(policy='new', loop=loop_id)
         else:
             opening = openings.get(sec['identity']) or token_for_root(opening_root(i) or parse_key(key)[0], key) or '1'
             if f['recurrence'] != 'statement':
@@ -2263,6 +2388,16 @@ def generate(structure, settings=None, tables=None, variant=0, previous=None, lo
         for e in events_by_section[i]:
             e.update(section_index=i, identity=sec['identity'], occurrence=sec['occurrence'])
 
+    if loop_style:                            # a loop piece still ends at home
+        evs = events_by_section[len(sections) - 1]
+        last = evs[-1]
+        if str(last['token']) != '1':           # only the final bar changes, so the loop is still heard
+            if last['duration_ticks'] > bt:
+                tonic = dict(last, start_tick=last['start_tick'] + last['duration_ticks'] - bt, duration_ticks=bt)
+                last['duration_ticks'] -= bt
+                evs.append(tonic)
+                last = tonic
+            last.update(token='1', origin='loop:final', model_quality=None)
     for i, mode in locks.items():
         if mode == 'all':
             continue
@@ -2273,7 +2408,8 @@ def generate(structure, settings=None, tables=None, variant=0, previous=None, lo
     keys = [to_target(k) for k in keys]
     s['key'] = target_key
     s.pop('_target_mode', None)
-    convert_modal(events_by_section, sections, keys, s, variant)
+    if not loop_style:                        # loops are written in the target mode already
+        convert_modal(events_by_section, sections, keys, s, variant)
     apply_colour(sections, events_by_section, funcs, keys, s, tables, variant, locked_colour)
     for i, evs in events_by_section.items():
         if i not in locked_colour:

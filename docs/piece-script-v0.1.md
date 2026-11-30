@@ -40,6 +40,10 @@ curve:          # optional overall curves (sound, activity, energy, balance, ord
                           # shape's turning points (free forms), and the density plan can follow the energy curve
                           # (orchestration contour: curve).
 harmony:        # step 3: any harmonic engine setting (see engine/harmonic_engine.py DEFAULT_SETTINGS)
+  style: song             # song (corpus phrases, cadences) or loop (held chord loops in the home key: 2 to 4 bars a chord)
+  loop: auto              # style loop: auto, a loop name (tonic_subdominant, tonic_flat_seventh, ...), or your own: "1:4 4:4 b7:2 1:2"
+  loop_sections: same     # style loop: same loop in every new section, or vary (each new section takes another)
+  loop_colour: plain      # style loop: plain, add9 (madd9 on minor chords) or sus2
   rates: ['1/4', '1/2']   # chords per bar allowed: 1/4 = four-bar chords ... 4 = quarter-bar chords
   interest: 0.5
   interest_contour: flat  # flat, rising, arch, contrast
