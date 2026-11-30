@@ -144,6 +144,15 @@ def schema():
             sel('curve.balance', 'Balance', [('none', 'The entry\'s own')] + [(k, k.replace('_', ' ')) for k in CV.BALANCE],
                 help='Splits the same energy between sound and activity.')]),
         dict(id='harmony', label='Harmony', help='Step 3: the engine chooses every chord. 0.5 reproduces the measured corpus behaviour.', fields=[
+            sel('harmony.style', 'Style', [('song', 'Song (corpus phrases and cadences)'), ('loop', 'Loop (held chord loops)')],
+                help='Loop: each new section repeats a short chord loop in the home key, one chord held for 2 to 4 bars. '
+                     'The settings below that shape song harmony (chord lengths, interest, key changes, colour, borrowed chords) are then not used. Major, minor, dorian and mixolydian keys.'),
+            sel('harmony.loop', 'Loop', [('auto', 'Auto (from the seed)')] + [(k, k.replace('_', ' ')) for k in H.LOOPS],
+                help='Loop style only. Your own loop can be typed in the script, for example loop: "1:4 4:4 b7:2 1:2" (chord, then bars).'),
+            sel('harmony.loop_sections', 'Loop in new sections', [('same', 'The same loop throughout'), ('vary', 'A different loop each')],
+                help='Loop style only. Repeated sections always repeat their loop.'),
+            sel('harmony.loop_colour', 'Loop colour', [('plain', 'Plain triads'), ('add9', 'add9'), ('sus2', 'sus2')],
+                help='Loop style only.'),
             dict(path='harmony.rates', label='Chord lengths', type='multi', choices=RATES,
                  help='Which chord lengths the engine may use.'),
             rng('harmony.interest', 'Predictable … interesting'),
