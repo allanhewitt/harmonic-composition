@@ -173,7 +173,7 @@ def api_generate(body: dict):
     if curve:
         pl = curve['plan']
         curves = dict(mode=curve['choice']['mode'], shape_led=curve['choice']['shape_led'],
-                      balance=curve['choice'].get('balance'), entries=curve['choice']['entries'],
+                      balance=curve['choice'].get('balance'), density=cfg['orchestration'].get('contour') == 'curve', entries=curve['choice']['entries'],
                       chain=curve['choice']['chain'], bars=pl['bars'], curves=pl['curves'], sections=pl['sections'])
     meta = dict(run=run_id, title=title, created=dt.datetime.now().isoformat(timespec='seconds'), files=files, pages=pages)
     (folder / 'run.json').write_text(json.dumps(meta, indent=2))

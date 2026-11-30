@@ -84,3 +84,31 @@ def test_lead_in_none_is_accepted_as_off():
     a, _ = C.compose(SONG, dict(model='verse_chorus'), curve=dict(curve='song_role', lead_in='none'))
     b, _ = C.compose(SONG, dict(model='verse_chorus'), curve=dict(curve='song_role', lead_in='off'))
     assert a['curve']['plan'] == b['curve']['plan']
+
+
+def _plan_for(extra):
+    cfg = P.parse('piece: {title: x, length: 64, seed: 5}\nstructure: {model: verse_chorus}\n' + extra)
+    return P.build(cfg)
+
+
+def test_density_plan_follows_the_energy_curve():
+    ctx, _, _, plan = _plan_for('curve: {curve: song_role}\norchestration: {contour: curve, randomness: 0, phrase_changes: 1}\n')
+    energy = ctx['curve']['plan']['curves']['energy']
+    levels = [p['level'] for p in plan]
+    assert all(abs(x - y) <= 1 for x, y in zip(levels, levels[1:]))      # one step per phrase, as for every contour
+    e = [energy[p['bar']] for p in plan]
+    med = sorted(e)[len(e) // 2]
+    hi = [lv for lv, x in zip(levels, e) if x > med]
+    lo = [lv for lv, x in zip(levels, e) if x <= med]
+    assert sum(hi) / len(hi) > sum(lo) / len(lo) + 0.5                  # busier phrases get higher levels
+
+
+def test_density_curve_contour_needs_a_curve():
+    with pytest.raises(ValueError, match='overall curve'):
+        _plan_for('orchestration: {contour: curve}\n')
+
+
+def test_density_plan_default_is_unchanged_by_choosing_a_curve():
+    _, _, _, off = _plan_for('')
+    _, _, _, on = _plan_for('curve: {curve: song_role}\n')
+    assert off == on                                                    # contour stays role unless asked

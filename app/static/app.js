@@ -148,7 +148,8 @@ function renderCurves(r) {
   const rows = c.sections.map(s => `<tr><td>${esc(s.identity)} ${s.occurrence}</td><td>${s.bars}</td><td>${s.sound.toFixed(2)}</td><td>${s.activity.toFixed(2)}</td>`
     + `<td>${s.energy.toFixed(2)}</td><td>${s.balance.toFixed(2)}</td><td>${s.order.toFixed(2)}</td><td>${s.similarity.toFixed(2)}</td></tr>`).join('');
   $('#curves').innerHTML = `<p class="muted">Curve: ${esc(what)} (${c.shape_led ? 'shape-led' : 'form-led'}${c.balance != null ? ', balance ' + esc(c.balance) : ''}). `
-    + 'Lines: sound, activity and energy (the mean of the two). The curves are recorded with the piece; the density plan does not follow them yet.</p>'
+    + 'Lines: sound, activity and energy (the mean of the two). The curves are recorded with the piece. '
+    + (c.density ? 'The density plan follows the energy curve.' : 'The density plan does not follow them (set the Density plan shape to follow the energy curve).') + '</p>'
     + `<div class="plan curves">${svg}</div>`
     + '<table><thead><tr><th>Section</th><th>Bars</th><th>Sound</th><th>Activity</th><th>Energy</th><th>Balance</th><th>Order</th><th>Similarity</th></tr></thead>'
     + `<tbody>${rows}</tbody></table>`;

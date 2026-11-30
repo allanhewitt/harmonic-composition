@@ -177,3 +177,16 @@ def test_curves_are_off_by_default_and_returned_when_chosen(client):
     assert on.json()['chart'] == off['chart']                      # the curve does not change the harmony yet
     res = client.get(f"/runs/{on.json()['run']}/{on.json()['files']['resolved']}")
     assert yaml.safe_load(res.text)['curve']['chosen']['mode']
+
+
+def test_density_follows_the_curve_when_asked(client):
+    cfg = client.get('/api/schema').json()['defaults']
+    cfg['piece']['length'] = '64'
+    cfg['structure']['model'] = 'verse_chorus'
+    cfg['orchestration']['contour'] = 'curve'
+    bad = client.post('/api/generate', json={'config': cfg, 'score': False})
+    assert bad.status_code == 400 and 'curve' in bad.json()['detail']
+    cfg['curve']['curve'] = 'song_role'
+    ok = client.post('/api/generate', json={'config': cfg, 'score': False})
+    assert ok.status_code == 200, ok.text
+    assert ok.json()['curves']['density'] is True and ok.json()['plan']

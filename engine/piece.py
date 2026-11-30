@@ -78,13 +78,16 @@ def build(cfg):
                 length=str(pc['length']), seed=str(pc['seed']))
     ctx, result = C.compose(song, cfg['structure'], cfg['harmony'], curve=cfg.get('curve'))
     doc = PT.generate_parts(result, cfg['pads'])
+    orch = dict(cfg['orchestration'])
+    if orch.get('contour') == 'curve':                    # the density plan follows the energy curve
+        orch['energy'] = ((ctx.get('curve') or {}).get('plan') or {}).get('curves', {}).get('energy')
     plan = None
     if len([p for p in doc['parts'] if p['kind'] == 'pad']) == 2:
-        doc = O.arrange_pads(doc, result, cfg['orchestration'])
+        doc = O.arrange_pads(doc, result, orch)
         plan = doc['orchestration']['plan']
     else:
         top = 5
-        plan = O.plan_levels(result, top, dict(O.DEFAULTS, **cfg['orchestration']))
+        plan = O.plan_levels(result, top, dict(O.DEFAULTS, **orch))
     extra = []
     if cfg['lines'].get('enabled', True):
         lset = {k: v for k, v in cfg['lines'].items() if k in LN.LINES}
