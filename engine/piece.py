@@ -8,6 +8,8 @@ Anything left out of the script takes its default. Next to the outputs the runne
 
 Sections of the script (all optional except piece):
   piece          title, key, tempo, meter, length, seed            (step 1)
+  stages         structure_variant, harmony_variant: which alternative of the structure and of the harmony to take
+                 (0 is the first; the staged app raises them for New variant, and the resolved script keeps them)
   structure      form model and its settings                       (step 2)
   curve          overall curves (sound, activity, energy, order, similarity): curve (none by default, auto,
                  random or a library entry), lead_in (auto, off, on, bars or overrides), balance (none or a preset)
@@ -37,7 +39,7 @@ import notation as N
 import midi_export as MX
 
 VERSION = '0.0.1'
-SECTIONS = ('piece', 'structure', 'curve', 'harmony', 'pads', 'orchestration', 'bass', 'lines', 'sequencers', 'rhythm', 'drums', 'density',
+SECTIONS = ('piece', 'stages', 'structure', 'curve', 'harmony', 'pads', 'orchestration', 'bass', 'lines', 'sequencers', 'rhythm', 'drums', 'density',
             'output')
 
 
@@ -45,6 +47,7 @@ def defaults():
     return dict(
         piece=dict(title='Untitled piece', key='C major', tempo=100, meter='4/4', length=64, seed=42),
         structure=copy.deepcopy(C.STRUCTURE_DEFAULTS),
+        stages=dict(structure_variant=0, harmony_variant=0),
         curve=dict(curve='none', lead_in='auto', balance='none'),
         harmony={},
         pads=PT.default_settings(),
@@ -72,15 +75,53 @@ def load(path):
     return parse(Path(path).read_text())
 
 
+def song_settings(cfg):
+    pc = cfg['piece']
+    return dict(composition=str(pc['title']), key=str(pc['key']), tempo=str(pc['tempo']), meter=str(pc['meter']),
+                length=str(pc['length']), seed=str(pc['seed']))
+
+
+def stage_variants(cfg):
+    st = cfg.get('stages') or {}
+    return int(st.get('structure_variant', 0)), int(st.get('harmony_variant', 0))
+
+
+def orchestration_settings(cfg, ctx):
+    """The density plan settings, with the overall curves added when the contour follows them."""
+    orch = dict(cfg['orchestration'])
+    if orch.get('contour') in ('curve', 'curve_split'):
+        orch['curves'] = ((ctx.get('curve') or {}).get('plan') or {}).get('curves')
+    return orch
+
+
+def preview(cfg, stage):
+    """Run the pipeline only as far as one stage, for looking at and accepting it before going on.
+
+    stage 'structure' (also used for the curves): song parameters, curve and structure, plus the density plan
+    the sections and curves imply (levels 1-5, as for the default pads). stage 'harmony': the chord chart. Nothing
+    is written to disk. The result is a function of the script (including its stage variants), so what is accepted
+    is exactly what the full run builds."""
+    song = song_settings(cfg)
+    sv, hv = stage_variants(cfg)
+    if stage in ('curves', 'structure'):
+        ctx = C.compose_structure(song, cfg['structure'], structure_variant=sv, curve=cfg.get('curve'))
+        plan = O.plan_levels(ctx, 5, dict(O.DEFAULTS, **orchestration_settings(cfg, ctx)))
+        return dict(stage=stage, ctx=ctx, plan=plan)
+    if stage == 'harmony':
+        ctx, result = C.compose(song, cfg['structure'], cfg['harmony'], structure_variant=sv, harmony_variant=hv,
+                                curve=cfg.get('curve'))
+        return dict(stage=stage, ctx=ctx, result=result)
+    raise ValueError("Preview stage must be 'structure' or 'harmony'.")
+
+
 def build(cfg):
     pc = cfg['piece']
-    song = dict(composition=str(pc['title']), key=str(pc['key']), tempo=str(pc['tempo']), meter=str(pc['meter']),
-                length=str(pc['length']), seed=str(pc['seed']))
-    ctx, result = C.compose(song, cfg['structure'], cfg['harmony'], curve=cfg.get('curve'))
+    song = song_settings(cfg)
+    sv, hv = stage_variants(cfg)
+    ctx, result = C.compose(song, cfg['structure'], cfg['harmony'], structure_variant=sv, harmony_variant=hv,
+                            curve=cfg.get('curve'))
     doc = PT.generate_parts(result, cfg['pads'])
-    orch = dict(cfg['orchestration'])
-    if orch.get('contour') in ('curve', 'curve_split'):   # the density plan follows the overall curves
-        orch['curves'] = ((ctx.get('curve') or {}).get('plan') or {}).get('curves')
+    orch = orchestration_settings(cfg, ctx)
     plan = None
     if len([p for p in doc['parts'] if p['kind'] == 'pad']) == 2:
         doc = O.arrange_pads(doc, result, orch)

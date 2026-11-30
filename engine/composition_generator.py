@@ -362,11 +362,9 @@ def curve_choice(g, cfg, curve=None):
     return choice
 
 
-def compose(song=None, structure=None, harmony=None, song_variant=0, structure_variant=0, harmony_variant=0, curve=None):
-    """All three steps in one call, for scripts and the larger generator. Returns (context, harmony result).
-
-    With `curve` set (see curve_choice) the overall curves are chosen before the structure, the structure follows
-    them, and the context gains a `curve` entry: dict(choice, plan). Without it the output is unchanged."""
+def compose_structure(song=None, structure=None, song_variant=0, structure_variant=0, curve=None):
+    """Steps 1 and 2 only: the song parameters, the overall curve (if asked for) and the structure, as a context.
+    Nothing after the structure is generated, so it can be looked at and accepted before harmony."""
     g = resolve_song(dict(SONG_DEFAULTS, **(song or {})), song_variant)
     cfg = dict(STRUCTURE_DEFAULTS, **(structure or {}))
     choice = curve_choice(g, cfg, curve)
@@ -375,4 +373,13 @@ def compose(song=None, structure=None, harmony=None, song_variant=0, structure_v
     ctx = dict(schema='gcl-context-0.1', global_parameters=g, sections=rows, structure_revision=1)
     if choice:
         ctx['curve'] = dict(choice=choice, plan=CV.resolve(rows, choice, used))
+    return ctx
+
+
+def compose(song=None, structure=None, harmony=None, song_variant=0, structure_variant=0, harmony_variant=0, curve=None):
+    """All three steps in one call, for scripts and the larger generator. Returns (context, harmony result).
+
+    With `curve` set (see curve_choice) the overall curves are chosen before the structure, the structure follows
+    them, and the context gains a `curve` entry: dict(choice, plan). Without it the output is unchanged."""
+    ctx = compose_structure(song, structure, song_variant, structure_variant, curve)
     return ctx, H.generate(ctx, harmony or {}, variant=harmony_variant)

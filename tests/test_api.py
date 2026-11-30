@@ -190,3 +190,57 @@ def test_density_follows_the_curve_when_asked(client):
     ok = client.post('/api/generate', json={'config': cfg, 'score': False})
     assert ok.status_code == 200, ok.text
     assert ok.json()['curves']['density'] == 'curve' and ok.json()['plan']
+
+
+def _staged_config(**over):
+    cfg = dict(piece=dict(title='stages', length=64, seed=7), curve=dict(curve='auto'),
+               orchestration=dict(contour='curve_split'))
+    cfg.update(over)
+    return cfg
+
+
+def test_preview_structure_returns_sections_curves_and_plan(client):
+    r = client.post('/api/preview', json=dict(config=_staged_config(), stage='structure')).json()
+    assert r['stage'] == 'structure' and r['bars'] == 64
+    assert sum(s['bars'] for s in r['sections']) == 64
+    assert all(sum(s['phrases']) == s['bars'] for s in r['sections'])
+    assert r['curves']['density'] == 'curve_split' and len(r['curves']['curves']['energy']) == 64
+    assert r['plan'][0]['bar'] == 1 and 'sound_level' in r['plan'][0]
+    assert 'chart' not in r
+
+
+def test_preview_without_curve_still_shows_structure(client):
+    r = client.post('/api/preview', json=dict(config=dict(piece=dict(title='x', length=64, seed=3)), stage='structure')).json()
+    assert r['curves'] is None and r['plan'] and r['sections']
+
+
+def test_preview_harmony_returns_chord_chart(client):
+    r = client.post('/api/preview', json=dict(config=_staged_config(), stage='harmony')).json()
+    assert r['stage'] == 'harmony' and r['chart'] and 'plan' not in r
+
+
+def test_preview_bad_stage_is_a_clear_error(client):
+    r = client.post('/api/preview', json=dict(config=_staged_config(), stage='parts'))
+    assert r.status_code == 400 and 'stage' in r.json()['detail']
+
+
+def test_preview_is_reproducible_and_variants_change_it(client):
+    def sections(cfg):
+        r = client.post('/api/preview', json=dict(config=cfg, stage='structure')).json()
+        return [(s['identity'], s['bars'], tuple(s['phrases'])) for s in r['sections']]
+    base = sections(_staged_config())
+    assert sections(_staged_config()) == base
+    others = [sections(_staged_config(stages=dict(structure_variant=v))) for v in range(1, 6)]
+    assert any(o != base for o in others)
+
+
+def test_accepted_preview_matches_the_full_run(client):
+    cfg = _staged_config(stages=dict(structure_variant=2, harmony_variant=1))
+    pv = client.post('/api/preview', json=dict(config=cfg, stage='structure')).json()
+    hv = client.post('/api/preview', json=dict(config=cfg, stage='harmony')).json()
+    full = client.post('/api/generate', json=dict(config=cfg, score=False)).json()
+    assert [r['section'] for r in full['plan'] if r['section_start']] == [f"{s['identity']} {s['occurrence']}" for s in pv['sections']]
+    assert full['plan'] == pv['plan']
+    assert full['curves']['curves'] == pv['curves']['curves']
+    assert full['chart'] == hv['chart']
+    assert yaml.safe_load(full['resolved'])['stages'] == dict(structure_variant=2, harmony_variant=1)

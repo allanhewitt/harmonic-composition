@@ -60,3 +60,30 @@ th, td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid var
 .curves .c-activity { stroke: #b5651d; stroke-dasharray: 6 3; }
 .curves .c-energy { stroke: currentColor; stroke-width: 3; }
 .plan .bar.act { fill: #b5651d; }
+
+.stages { margin: 0 1.25rem 0.75rem; padding: 0.6rem 0.8rem; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.stage-bar { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; margin: 0 0 0.6rem; padding: 0; }
+@media (max-width: 700px) { .stage-bar { grid-template-columns: repeat(2, 1fr); } }
+.stage-bar li { border: 1px solid var(--line); border-radius: 6px; padding: 0.4rem 0.6rem; font-size: 0.88rem; }
+.stage-bar li.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.stage-bar li b { display: block; font-weight: 600; }
+.stage-bar li .state { color: var(--muted); font-size: 0.8rem; }
+.stage-bar li.accepted .state { color: var(--ok); }
+.stage-bar li.stale .state { color: var(--error); }
+.stage-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.stage-actions .note { color: var(--muted); font-size: 0.85rem; }
+.gate-toggle { margin-top: 0.5rem; color: var(--muted); font-size: 0.85rem; }
+.timeline svg { width: 100%; height: auto; }
+.timeline .sec { stroke: var(--panel); stroke-width: 1; opacity: 0.9; }
+.timeline .phr { stroke: var(--panel); stroke-width: 1; }
+.timeline text { fill: var(--muted); font-size: 11px; }
+.timeline text.lab { fill: #fff; font-size: 12px; font-weight: 600; }
+.timeline polyline { fill: none; stroke-width: 2; }
+.timeline .c-sound { stroke: #1f6f8b; }
+.timeline .c-activity { stroke: #b5651d; stroke-dasharray: 6 3; }
+.timeline .c-energy { stroke: currentColor; stroke-width: 3; }
+.timeline .dens { fill: #1f6f8b; opacity: 0.6; }
+.timeline .dens.act { fill: #b5651d; opacity: 0.7; }
+.legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.82rem; color: var(--muted); margin: 0.3rem 0 0.6rem; }
+.legend i { display: inline-block; width: 0.9rem; height: 0.55rem; margin-right: 0.3rem; vertical-align: middle; }
+.timeline .dens.plain { fill: var(--accent); }

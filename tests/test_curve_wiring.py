@@ -139,3 +139,20 @@ def test_split_changes_what_families_play():
 def test_legacy_contours_do_not_gain_split_keys():
     plan = _plan_for('')[3]
     assert all('sound_level' not in p for p in plan)
+
+
+def test_compose_structure_is_the_first_part_of_compose():
+    for curve in (None, dict(curve='auto')):
+        ctx = C.compose_structure(SONG, dict(model='verse_chorus'), curve=curve)
+        full, _ = C.compose(SONG, dict(model='verse_chorus'), curve=curve)
+        assert ctx == full
+
+
+def test_stage_variants_default_to_zero_and_reach_the_build():
+    cfg = P.merge(P.defaults(), {})
+    assert cfg['stages'] == dict(structure_variant=0, harmony_variant=0) and P.stage_variants(cfg) == (0, 0)
+    a = P.preview(P.merge(P.defaults(), dict(piece=dict(title='t', length=64, seed=3))), 'structure')['ctx']['sections']
+    b = P.preview(P.merge(P.defaults(), dict(piece=dict(title='t', length=64, seed=3), stages=dict(structure_variant=1))), 'structure')['ctx']['sections']
+    c, _ = C.compose(dict(composition='t', key='C major', tempo='100', meter='4/4', length='64', seed='3'),
+                     P.defaults()['structure'], structure_variant=1)
+    assert b == c['sections'] and isinstance(a, list)

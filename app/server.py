@@ -121,6 +121,48 @@ def check(cfg):
     return P.merge(P.defaults(), cfg)
 
 
+def plan_payload(plan, secs):
+    return [dict(bar=st['bar'] + 1, section=f"{secs[st['section']]['identity']} {secs[st['section']]['occurrence']}",
+                 section_start=st['first'], level=st['level'], target=st['target'],
+                 sound_level=st.get('sound_level'), activity_level=st.get('activity_level')) for st in plan]
+
+
+def curves_payload(ctx, cfg):
+    curve = ctx.get('curve')
+    if not curve:
+        return None
+    pl = curve['plan']
+    contour = cfg['orchestration'].get('contour')
+    return dict(mode=curve['choice']['mode'], shape_led=curve['choice']['shape_led'],
+                balance=curve['choice'].get('balance'), density=contour if contour in ('curve', 'curve_split') else None,
+                entries=curve['choice']['entries'], chain=curve['choice']['chain'], bars=pl['bars'], curves=pl['curves'],
+                sections=pl['sections'])
+
+
+@app.post('/api/preview')
+def api_preview(body: dict):
+    """Run the pipeline only as far as one stage ('structure' or 'harmony') and return it for review. Nothing is
+    written; the result follows from the script alone, so the accepted stage is what the full run builds."""
+    stage = body.get('stage')
+    try:
+        cfg = check(body.get('config') or {})
+        out = P.preview(cfg, stage)
+    except Exception as e:
+        raise error(e)
+    ctx = out['ctx']
+    secs = ctx['sections']
+    g = ctx['global_parameters']
+    sections = [dict(index=r['index'], identity=r['identity'], occurrence=r['occurrence'], start=r['start'], bars=r['bars'],
+                     phrases=list(r.get('phrases') or [])) for r in secs]
+    resp = dict(stage=stage, bars=g['length'], length_target=g.get('length_target'), meter=g['meter'], tempo=g['tempo'],
+                key=g['key'], seed=g['seed'], sections=sections, curves=curves_payload(ctx, cfg))
+    if stage in ('curves', 'structure'):
+        resp['plan'] = plan_payload(out['plan'], secs)
+    else:
+        resp['chart'] = H.chart_text(out['result'])
+    return resp
+
+
 @app.post('/api/generate')
 def api_generate(body: dict):
     try:
@@ -159,9 +201,7 @@ def api_generate(body: dict):
                     pages.append(img.name)
     bt = H.bar_ticks(doc['meter'])
     secs = result['sections']
-    plan_rows = [dict(bar=st['bar'] + 1, section=f"{secs[st['section']]['identity']} {secs[st['section']]['occurrence']}",
-                      section_start=st['first'], level=st['level'], target=st['target'],
-                      sound_level=st.get('sound_level'), activity_level=st.get('activity_level')) for st in plan]
+    plan_rows = plan_payload(plan, secs)
     parts = []
     report = doc.get('thinning', {}).get('report', {})
     for p in doc['parts']:
@@ -169,13 +209,7 @@ def api_generate(body: dict):
         parts.append(dict(id=p['id'], name=p['name'], kind=p['kind'], channel=p['channel'] + 1, notes=len(ns),
                           lowest=min((n['pitch'] for n in ns), default=None), highest=max((n['pitch'] for n in ns), default=None),
                           kept=report.get(p['id'], {}).get('kept')))
-    curve = out['context'].get('curve')
-    curves = None
-    if curve:
-        pl = curve['plan']
-        curves = dict(mode=curve['choice']['mode'], shape_led=curve['choice']['shape_led'],
-                      balance=curve['choice'].get('balance'), density=cfg['orchestration'].get('contour') if cfg['orchestration'].get('contour') in ('curve', 'curve_split') else None, entries=curve['choice']['entries'],
-                      chain=curve['choice']['chain'], bars=pl['bars'], curves=pl['curves'], sections=pl['sections'])
+    curves = curves_payload(out['context'], cfg)
     meta = dict(run=run_id, title=title, created=dt.datetime.now().isoformat(timespec='seconds'), files=files, pages=pages)
     (folder / 'run.json').write_text(json.dumps(meta, indent=2))
     exported = export_error = None

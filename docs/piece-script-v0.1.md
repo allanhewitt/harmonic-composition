@@ -16,6 +16,9 @@ piece:          # step 1
   length: 64              # target in bars, or a range 64..96 (the form uses the nearest length it can fill)
   seed: 5                 # or auto; the resolved script saved with each run records the seed (and key, tempo,
                           # length) actually drawn, plus every effective harmony setting, so it rebuilds the piece
+stages:         # which alternative of each stage to take (the app raises these for New variant)
+  structure_variant: 0    # 0 is the first structure the settings give; 1, 2, ... are the alternatives
+  harmony_variant: 0      # the same for the chord chart
 structure:      # step 2 (GCL Version One v0.3 form models)
   model: verse_chorus     # verse_chorus, aaba, cyclic, through_composed, evolving, arch, modular, auto, explicit
   sections: 5..9
