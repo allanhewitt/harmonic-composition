@@ -234,6 +234,35 @@ def test_launch_sheet_counts_clips_with_notes(tmp_path):
     assert '| With notes |' in (tmp_path / 'td_live' / 'td_launch_sheet.md').read_text()
 
 
+def _kinds(path):
+    return {e[1] for tr in read(path) for e in tr if e[1] != 0xFF}
+
+
+def test_session_clips_send_no_program_change_by_default(tmp_path):
+    c = P.load(SCRIPT)
+    c['live']['enabled'] = True
+    P.render(c, tmp_path, 'td', score=False, midi=True)
+    man = json.load(open(tmp_path / 'td_live' / 'td_live_manifest.json'))
+    for sc in man['scenes']:
+        for clip in sc['clips']:
+            assert 0xC0 not in _kinds(tmp_path / 'td_live' / clip)           # no patch change at a clip launch
+        assert 0xC0 not in _kinds(tmp_path / 'td_live' / sc['scene_file'])
+    assert 0xC0 in _kinds(next((tmp_path / 'td_midi').glob('*_01_*.mid')))   # the Arrange files are unchanged
+
+
+def test_program_change_and_expression_can_be_switched(tmp_path):
+    c = P.load(SCRIPT)
+    c['live'].update(enabled=True, program_change=True)
+    P.render(c, tmp_path, 'td', score=False, midi=False)
+    man = json.load(open(tmp_path / 'td_live' / 'td_live_manifest.json'))
+    clip = next(cl for sc in man['scenes'] for cl in sc['clips'] if 'Bass' in cl)
+    assert 0xC0 in _kinds(tmp_path / 'td_live' / clip)
+    c['live'].update(program_change=False, expression=False)
+    P.render(c, tmp_path, 'td2', score=False, midi=False)
+    k = _kinds(tmp_path / 'td2_live' / clip)
+    assert 0xC0 not in k and 0xB0 not in k
+
+
 def test_empty_clips_can_be_switched_off(tmp_path):
     c = P.load(SCRIPT)
     c['live'].update(enabled=True, empty_clips=False)
