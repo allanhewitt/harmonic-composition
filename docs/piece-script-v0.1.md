@@ -178,6 +178,9 @@ live:
   min_remainder_beats: 1.0  # carry only if at least this much of the note is left
   carry_velocity: 0.85      # a carried note restarts at this share of its original velocity
   trim_gap_ticks: 30        # trim: end this many ticks before the bar line
+  program_change: false     # false: no program change at the start of each clip (it would switch a hardware synth's
+                            # patch every time a clip launches); true writes the part's program number as before
+  expression: true          # CC11 = 127 at the start of each clip; false leaves it out
   anchor: true              # centred pitch wheel on each clip's last tick, so the clip is exactly one section long
   conductor: true           # tempo, meter and the section's key travel with every clip
   empty_clips: true         # a part that is silent in a section gets an empty clip, so every part folder has one file

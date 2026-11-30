@@ -13,6 +13,10 @@ Written into `<stem>_live/`:
   <stem>_live_manifest.json            the same for scripts, with every boundary note
 and `<stem>_live.zip` beside that folder holds all of it with relative paths.
 
+Program changes are left out of Session clips by default (program_change: false): every clip would send one when it
+launches, which switches the patch on a hardware synth at each new section. CC11 (expression) at the start of each
+clip is kept unless expression: false.
+
 A Session clip cannot hold a note past its own end, and launching the next clip cuts what still sounds. The boundary
 policy says what happens to a note that crosses a section boundary:
   carry  split at the bar line; the next clip restates the remainder from tick 0 (if at least min_remainder_beats
@@ -34,7 +38,7 @@ import notation as N
 VERSION = '0.1.0'
 POLICIES = ('carry', 'cut', 'trim')
 DEFAULTS = dict(enabled=False, boundary='carry', per_part={'drums': 'cut'}, min_remainder_beats=1.0, carry_velocity=0.85,
-                trim_gap_ticks=30, anchor=True, conductor=True, empty_clips=True, scene_files=True)
+                trim_gap_ticks=30, anchor=True, program_change=False, expression=True, conductor=True, empty_clips=True, scene_files=True)
 
 
 def check(cfg):
@@ -131,7 +135,8 @@ def write(result, doc, folder, stem, cfg=None, title='Harmonic composition'):
 
     def track(i, k):
         p = dict(doc['parts'][i], notes=per_part[i][k])
-        return MX.part_track(p, spans[k][1] - spans[k][0], anchor=cfg['anchor'])
+        return MX.part_track(p, spans[k][1] - spans[k][0], anchor=cfg['anchor'], program=cfg['program_change'],
+                             expression=cfg['expression'])
 
     for k, nm in enumerate(names):
         clips, sounding = [], 0

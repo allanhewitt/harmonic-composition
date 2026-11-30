@@ -42,6 +42,8 @@ One command from a script: `cd engine && python3 piece.py ../pieces/examples/td_
 - **Arrange:** `<stem>_midi.zip`, one whole-song MIDI file per part, all from bar 1.
 - **Session:** `<stem>_live.zip`, one clip per part per section (one scene per section), scene files, a launch sheet and a
   manifest. Drag each `parts/` folder onto its track, set Follow Action to Next, name the scenes from the launch sheet.
+  Session clips carry no program change (so a hardware synth keeps its patch at every clip launch); `live.program_change: true`
+  restores it. The Arrange files still start with one program change per part.
 
 ## Use on a Mac (MacBook and Mac Studio)
 
