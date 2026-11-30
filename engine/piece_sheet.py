@@ -34,10 +34,8 @@ def _tint(name, seen):
     return seen[key]
 
 
-def build_sheet_data(cfg):
-    """The facts the sheet draws, from a piece script (a dict as P.load gives)."""
-    res = P.preview(cfg, 'harmony')
-    ctx, result = res['ctx'], res['result']
+def data_from(cfg, ctx, result):
+    """The facts the sheet draws, from a script and the context and harmony result built from it."""
     g = ctx['global_parameters']
     bt = H.bar_ticks(g['meter'])
     runs = [dict(start=r['start_tick'] / bt, bars=r['duration_ticks'] / bt, symbol=r['chord_symbol'], roman=r.get('roman', ''))
@@ -49,6 +47,12 @@ def build_sheet_data(cfg):
         plan = O.plan_levels(ctx, 5, dict(O.DEFAULTS, **orch))
     return dict(song=g, sections=ctx['sections'], chords=runs, curves=curve, plan=plan, contour=orch.get('contour'),
                 title=cfg['piece'].get('title') or 'Piece')
+
+
+def build_sheet_data(cfg):
+    """The facts the sheet draws, from a piece script (a dict as P.load gives)."""
+    res = P.preview(cfg, 'harmony')
+    return data_from(cfg, res['ctx'], res['result'])
 
 
 def _x(bar, total):
@@ -172,7 +176,10 @@ svg{{min-width:1100px;width:100%;height:auto;display:block;margin-top:14px}}{sty
 </svg></div></body></html>"""
 
 
-def sheet_for(cfg):
+def sheet_for(cfg, ctx=None, result=None):
+    """The sheet as one HTML page. Pass the context and result when they are already built."""
+    if ctx is not None and result is not None:
+        return render(data_from(cfg, ctx, result))
     return render(build_sheet_data(cfg))
 
 

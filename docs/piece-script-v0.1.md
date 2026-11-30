@@ -6,6 +6,15 @@ A piece script is a YAML file with up to ten sections. Only `piece` is required;
 Unknown sections are refused, so a typing mistake is reported rather than silently ignored. Unknown keys inside a section
 are kept and passed to that stage.
 
+## Running a script
+
+- **One command:** `cd engine && python3 piece.py ../pieces/examples/td_d_dorian_slow_evolution.yaml --all` builds the
+  parts, draws the one-page sheet (`<stem>_sheet.html`: sections, the chord under every bar, the sound and activity
+  curves, the density levels) and zips the MIDI (`<stem>_midi.zip`). `--sheet` and `--zip` do one each.
+- **In the app:** opening a script that writes its own stages (`structure.model: explicit`, `curve.curve: explicit`,
+  `harmony.style: chart`) shows the Sheet tab. Those stages count as accepted ("in the script"), so Generate parts needs
+  no review. Stages the script leaves to the app still go through the preview and accept steps. Each run keeps the sheet.
+
 ```yaml
 piece:          # step 1
   title: Night Transit

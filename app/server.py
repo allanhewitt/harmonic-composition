@@ -5,7 +5,8 @@ Routes
   GET  /api/schema                  menu definitions and the full default script
   POST /api/script/parse            {yaml}    -> {config}   (YAML text to a merged script)
   POST /api/script/dump             {config}  -> {yaml}
-  POST /api/generate                {config, score} -> chart, plan, parts, curves (when chosen), file links
+  POST /api/sheet                   {config}  -> {html}     (the one-page sheet: sections, chords, curves, density levels)
+  POST /api/generate                {config, score} -> chart, plan, parts, curves (when chosen), file links (the run also keeps the sheet)
   GET  /runs/{run}/{path}           files of a run (score PDF, page images, MIDI zip, resolved script)
   GET  /api/pieces, GET/PUT /api/pieces/{name}   scripts saved on the server
   GET  /api/examples, GET /api/examples/{name}   example scripts from the repository
@@ -32,6 +33,7 @@ import curves as CV                                                       # noqa
 import harmonic_engine as H                                               # noqa: E402
 import parts as PT                                                        # noqa: E402
 import piece as P                                                         # noqa: E402
+import piece_sheet as SH                                                  # noqa: E402
 import schema as S                                                        # noqa: E402
 
 VERSION = '0.1.0'
@@ -163,6 +165,16 @@ def api_preview(body: dict):
     return resp
 
 
+@app.post('/api/sheet')
+def api_sheet(body: dict):
+    """The one-page sheet for a script, as an HTML page. Nothing is written."""
+    try:
+        cfg = check(body.get('config') or {})
+        return dict(html=SH.sheet_for(cfg))
+    except Exception as e:
+        raise error(e)
+
+
 @app.post('/api/generate')
 def api_generate(body: dict):
     try:
@@ -175,12 +187,12 @@ def api_generate(body: dict):
     folder = RUNS / run_id
     want_score = bool(body.get('score', True)) and bool(shutil.which('lilypond'))
     try:
-        out = P.render(cfg, folder, stem, score=want_score, midi=True)
+        out = P.render(cfg, folder, stem, score=want_score, midi=True, sheet=True)
     except Exception as e:
         shutil.rmtree(folder, ignore_errors=True)
         raise error(e)
     result, doc, plan = out['result'], out['doc'], out['plan']
-    files = {'resolved': f'{stem}_resolved.yaml'}
+    files = {'resolved': f'{stem}_resolved.yaml', 'sheet': f'{stem}_sheet.html'}
     midi_dir = folder / f'{stem}_midi'
     zpath = folder / f'{stem}_midi.zip'
     with zipfile.ZipFile(zpath, 'w', zipfile.ZIP_DEFLATED) as z:

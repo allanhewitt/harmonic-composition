@@ -2,6 +2,8 @@
 
     python3 piece.py my_piece.yaml            # score (PDF, if LilyPond is installed) and MIDI
     python3 piece.py my_piece.yaml --no-score
+    python3 piece.py my_piece.yaml --all      # build, draw the one-page sheet (<stem>_sheet.html) and zip the MIDI
+                                              # (--sheet and --zip do one each)
 
 Anything left out of the script takes its default. Next to the outputs the runner writes
 <stem>_resolved.yaml: the script with every default filled in, so a result can always be rebuilt exactly.
@@ -144,7 +146,7 @@ def build(cfg):
     return ctx, result, doc, plan
 
 
-def render(cfg, folder, stem, score=True, midi=True):
+def render(cfg, folder, stem, score=True, midi=True, sheet=False):
     """Build the piece described by a merged script `cfg` and write its outputs into `folder`."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -161,6 +163,11 @@ def render(cfg, folder, stem, score=True, midi=True):
     resolved = folder / f'{stem}_resolved.yaml'
     resolved.write_text(dump(resolve(cfg, ctx, result), header=provenance(result)))
     written.append(resolved)
+    if sheet:                                    # the one-page sheet for reading the piece: sections, chords, curves
+        import piece_sheet
+        page = folder / f'{stem}_sheet.html'
+        page.write_text(piece_sheet.sheet_for(cfg, ctx, result), encoding='utf-8')
+        written.append(page)
     return dict(context=ctx, result=result, doc=doc, plan=plan, files=written)
 
 
@@ -208,19 +215,31 @@ def parse(text):
     return merge(defaults(), script)
 
 
-def run(path, score=None, midi=None):
+def run(path, score=None, midi=None, sheet=False, zip_midi=False):
     cfg = load(path)
     out = cfg['output']
     stem = out['stem'] or Path(path).stem
-    return render(cfg, out['folder'], stem, out['score'] if score is None else score,
-                  out['midi'] if midi is None else midi)
+    r = render(cfg, out['folder'], stem, out['score'] if score is None else score,
+               out['midi'] if midi is None else midi, sheet=sheet)
+    if zip_midi:                                 # one zip of the MIDI files, ready to send or import
+        import zipfile
+        src = Path(out['folder']) / f'{stem}_midi'
+        if src.is_dir():
+            target = Path(out['folder']) / f'{stem}_midi.zip'
+            with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as z:
+                for f in sorted(src.iterdir()):
+                    z.write(f, f.name)
+            r['files'].append(target)
+    return r
 
 
 if __name__ == '__main__':
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     if not args:
         sys.exit(__doc__)
-    r = run(args[0], score=False if '--no-score' in sys.argv else None)
+    everything = '--all' in sys.argv              # one command: build, draw the sheet, zip the MIDI
+    r = run(args[0], score=False if '--no-score' in sys.argv else None,
+            sheet=everything or '--sheet' in sys.argv, zip_midi=everything or '--zip' in sys.argv)
     print(H.chart_text(r['result']))
     for p in r['doc']['parts']:
         kept = r['doc']['thinning']['report'].get(p['id'], {}).get('kept')
