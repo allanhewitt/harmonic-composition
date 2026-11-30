@@ -938,7 +938,8 @@ DEFAULT_SETTINGS = dict(
     recolour_returns=0.0,              # chance a return's colour is re-sampled (development by colour)
     phrase_form='auto',                # 'auto' or a pattern such as 'aaba'
     policies={},                       # optional repeat treatment per section index: exact, extend, compress, vary, variant, independent
-    style='song',                      # 'song' (corpus phrases, cadences) or 'loop' (held chord loops in the home key, see LOOPS)
+    style='song',                      # 'song' (corpus phrases, cadences), 'loop' (held chord loops, see LOOPS) or 'chart' (your own chords)
+    chart='',                          # style chart: chords per section, e.g. "[verse]\nAm4 F4 C4 G4" (see parse_chart)
     loop='auto',                       # style loop: a LOOPS id, 'auto' (chosen from the seed) or your own, e.g. '1:4 4:4 b7:2 1:2'
     loop_sections='same',              # style loop: 'same' loop in every new section, or 'vary' (each new section takes another)
     loop_colour='plain',               # style loop: 'plain', 'add9' (add9 or madd9) or 'sus2' on every major and minor chord
@@ -969,8 +970,10 @@ def resolve_settings(settings):
         raise ValueError('Set at least one corpus weight.')
     if s['interest_contour'] not in INTEREST_CONTOURS:
         raise ValueError(f"interest_contour must be one of {', '.join(INTEREST_CONTOURS)}.")
-    if s['style'] not in ('song', 'loop'):
-        raise ValueError("style must be 'song' or 'loop'.")
+    if s['style'] not in ('song', 'loop', 'chart'):
+        raise ValueError("style must be 'song', 'loop' or 'chart'.")
+    if s['style'] == 'chart':
+        parse_chart(s['chart'])
     if s['loop_sections'] not in ('same', 'vary'):
         raise ValueError("loop_sections must be 'same' or 'vary'.")
     if s['loop_colour'] not in LOOP_COLOURS:
@@ -1969,6 +1972,106 @@ def validate(sections, events_by_section, s):
         raise AssertionError('Harmony does not cover the whole structure.')
 
 
+# ---------------------------------------------------------------- chart style
+
+CHORD_ALIASES = {'maj': '', 'min': 'm', '-': 'm', 'M7': 'maj7', 'min7': 'm7', 'mi7': 'm7', 'sus': 'sus4', 'M': ''}
+CHORD_TOKEN = re.compile(r'^([A-G][#b]?)([^/:]*?)(?:/([A-G][#b]?))?(?::(\d+(?:\.\d+)?)|(\d))?$')
+
+
+def note_pc(name):
+    return (LETTER_PC[name[0]] + {'': 0, '#': 1, 'b': -1}[name[1:]]) % 12
+
+
+def parse_chord(text):
+    """'F#m74' -> ('F#', 'm7', None, 4); 'E/G#2' -> ('E', '', 'G#', 2); 'Am:16' -> ('A', 'm', None, 16).
+    The length is the last digit, or the number after a colon for lengths of 10 and more."""
+    m = CHORD_TOKEN.match(text)
+    if not m or (m[4] is None and m[5] is None):
+        raise ValueError(f'Chord {text!r}: write the chord and its length, such as Am4, F#m74, E/G#2 or Am:16.')
+    root, suffix, bass, length = m[1], m[2], m[3], m[4] or m[5]
+    suffix = CHORD_ALIASES.get(suffix, suffix)
+    if suffix not in SUFFIXES or SUFFIXES[suffix][0] == 'augmented':
+        ok = ', '.join(repr(x) for x in SUFFIXES if SUFFIXES[x][0] != 'augmented')
+        raise ValueError(f'Chord {text!r}: the quality {suffix!r} is not supported. Use one of {ok}. '
+                         f'Every chord needs a length in bars after it (Dadd9 for 4 bars is Dadd94).')
+    return root, suffix, bass, Fraction(length)
+
+
+def parse_chart(text):
+    """Chords for each section. Lines of '[section] chords', where a section is a structure name ([verse], used for
+    every verse) or a name and occurrence ([verse 2], used for that one). Each chord is followed by its length in
+    bars: Am4 F4 C2 G2. An optional R:n line sets n units per bar. xN after a chord repeats it N times in all.
+    Returns {(identity, occurrence or None): [(root, suffix, bass, bars), ...]}."""
+    out, current, units = {}, None, Fraction(1)
+    for raw in str(text or '').splitlines():
+        line = re.sub(r'(^|\s)#.*$', '', raw).strip()     # a comment starts with # at the start or after a space
+        if not line:
+            continue
+        m = re.fullmatch(r'R:\s*(\d+)', line)
+        if m:
+            units = Fraction(int(m[1]))
+            if units < 1:
+                raise ValueError('R: needs a whole number of units per bar, such as R:4.')
+            continue
+        for tok in re.findall(r"\[[^\]]*\]|[^\s|\[]+", line):
+            if tok.startswith('['):
+                name = tok[1:-1].split()
+                if not name or len(name) > 2 or (len(name) == 2 and not name[1].isdigit()):
+                    raise ValueError(f"Section headings look like [verse] or [verse 2]: {tok!r}")
+                current = (name[0], int(name[1]) if len(name) == 2 else None)
+                if current in out:
+                    raise ValueError(f"Section {tok} appears twice in the chart.")
+                out[current] = []
+            elif current is None:
+                raise ValueError(f'Start the chart with a section heading such as [verse]: {tok!r}')
+            elif re.fullmatch(r'x\d+', tok):
+                if not out[current]:
+                    raise ValueError(f'{tok} needs a chord before it.')
+                out[current].extend([out[current][-1]] * (int(tok[1:]) - 1))
+            else:
+                root, suffix, bass, n = parse_chord(tok)
+                out[current].append((root, suffix, bass, n / units))
+    if not out and str(text or '').strip():
+        raise ValueError('The chart has no sections.')
+    if out and any(not v for v in out.values()):
+        raise ValueError('A chart section has no chords.')
+    return out
+
+
+def chart_token(root_pc, fam, key):
+    """The token for a chord with this root and triad family in this key (diatonic, borrowed or chromatic)."""
+    tonic, _ = parse_key(key)
+    for tok in [str(d) for d in range(1, 8)] + list(MIXTURE_TOKENS):
+        r, f, _ = token_chord(tok, key)
+        if r == root_pc and f == fam:
+            return tok
+    return f"x{(root_pc - tonic) % 12}{ {'major': 'M', 'minor': 'm', 'diminished': 'd'}[fam] }"
+
+
+def chart_events(sec, chart, bt, key):
+    """Chord events for a section from the chart: its own entry ([verse 2]) or its name's ([verse]). A chart shorter
+    than the section repeats to fill it when the section is a whole number of repeats; otherwise the lengths must
+    add up exactly."""
+    label = f"{sec['identity']} {sec['occurrence']}"
+    entry = chart.get((sec['identity'], sec['occurrence'])) or chart.get((sec['identity'], None))
+    if entry is None:
+        raise ValueError(f"The chart has no chords for {label}. Add a [{sec['identity']}] or [{label}] section.")
+    total = sum(b for *_, b in entry)
+    end = Fraction(sec['bars'])
+    if total != end and not (total < end and (end / total).denominator == 1):
+        raise ValueError(f"{label} is {sec['bars']} bars but its chords add up to {float(total):g} bars "
+                         f"(a shorter chart repeats only when it divides the section evenly).")
+    cycle = []
+    for root, suffix, bass, bars in entry:
+        pc = note_pc(root)
+        fam = SUFFIXES[suffix][0]
+        fam = 'major' if fam == 'any' else fam
+        extra = dict(chart_bass=None if bass is None else note_pc(bass), chart_spelling=(root, bass), origin='chart',
+                     colour=None if suffix == PLAIN_SUFFIX[fam] else dict(suffix=suffix, kind='optional'))
+        cycle.append((chart_token(pc, fam, key), bars, extra))
+    return loop_events(sec, cycle, bt)
+
+
 # ---------------------------------------------------------------- loop style
 
 # DESIGN: held chord loops for slow, loop-based music (Tangerine Dream, The War on Drugs). Each loop gives
@@ -2030,7 +2133,8 @@ def choose_loop(s, mode, identity, used, variant):
 
 
 def loop_events(sec, loop, bt):
-    """Chord events for a section: the loop repeated to the section's end, split at phrase boundaries."""
+    """Chord events for a section: the loop (token, bars[, extra fields]) repeated to the section's end, split at
+    phrase boundaries."""
     end = Fraction(sec['bars'])
     edges, acc = [], Fraction(0)
     for n in sec['phrases']:
@@ -2038,15 +2142,19 @@ def loop_events(sec, loop, bt):
         edges.append(acc)
     events, pos, k = [], Fraction(0), 0
     while pos < end:
-        token, bars = loop[k % len(loop)]
+        token, bars, *rest = loop[k % len(loop)]
+        extra = rest[0] if rest else dict(origin='loop')
         k += 1
         stop = min(pos + bars, end)
         a = pos
         while a < stop:
             pi = next(i for i, e in enumerate(edges) if e > a)
             c = min(stop, edges[pi])
-            events.append(dict(phrase_index=pi, start_tick=int((sec['start'] + a) * bt), duration_ticks=int((c - a) * bt),
-                               token=token, origin='loop', model_quality=None))
+            start, dur = (sec['start'] + a) * bt, (c - a) * bt
+            if start.denominator != 1 or dur.denominator != 1:
+                raise ValueError(f"{sec['identity']} {sec['occurrence']}: a chord length does not fall on a whole tick.")
+            events.append(dict(phrase_index=pi, start_tick=int(start), duration_ticks=int(dur), token=token,
+                               model_quality=None, **copy.deepcopy(extra)))
             a = c
         pos = stop
     return events
@@ -2219,10 +2327,16 @@ def generate(structure, settings=None, tables=None, variant=0, previous=None, lo
     s['key'] = key_name(home_pc, ref_mode)
     s['_target_mode'] = target_mode
     loop_style = s['style'] == 'loop'
-    if loop_style:
-        if target_mode not in LOOP_MODES:
-            raise ValueError(f"Style loop supports {', '.join(LOOP_MODES)} keys, not {target_mode}.")
-        # loops stay in the home key and repeat exactly: no substitutions, development or re-aimed endings
+    chart_style = s['style'] == 'chart'
+    fixed_style = loop_style or chart_style
+    if loop_style and target_mode not in LOOP_MODES:
+        raise ValueError(f"Style loop supports {', '.join(LOOP_MODES)} keys, not {target_mode}.")
+    target_key_name = key_name(home_pc, target_mode)
+    chart = parse_chart(s['chart']) if chart_style else None
+    if chart_style and not chart:
+        raise ValueError('Style chart needs a chart: chords for each section, e.g. "[verse]\\nAm4 F4 C4 G4".')
+    if fixed_style:
+        # loops and charts stay in the home key and repeat exactly: no substitutions, development or re-aimed endings
         s.update(variation=0.0, variant_variation=0.0, development=0.0, recolour_returns=0.0, adapt_return_endings=False)
     to_target = lambda k: (key_name(parse_key(k)[0], target_mode)
                            if target_mode != ref_mode and parse_key(k)[1] == ref_mode else k)
@@ -2241,7 +2355,7 @@ def generate(structure, settings=None, tables=None, variant=0, previous=None, lo
                 raise ValueError(f'Section {i + 1} is locked; unlock it before changing its structure.')
     bt = bar_ticks(s['meter'])
     keys = plan_keys(sections, funcs, s, tables)
-    if loop_style:
+    if fixed_style:
         keys = [key_name(*parse_key(s['key']))] * len(sections)
     if locks:
         for i in locks:
@@ -2287,7 +2401,7 @@ def generate(structure, settings=None, tables=None, variant=0, previous=None, lo
             kind = weighted_choice(rng, weights)
         nxt = 0 if final else i + 1
         destinations.append(dict(kind=kind, next_index=nxt if kind.startswith('lead') else None))
-    if loop_style:
+    if fixed_style:
         destinations = [dict(kind='inherit', next_index=None) for _ in sections]
 
     events_by_section, info = {}, {}
@@ -2306,7 +2420,10 @@ def generate(structure, settings=None, tables=None, variant=0, previous=None, lo
             info[i] = dict(source='locked:' + locks[i])
             continue
         policy = s['policies'].get(str(i), s['policies'].get(i))
-        if f['recurrence'] != 'statement' and policy != 'independent':
+        if chart_style:
+            events_by_section[i] = chart_events(sec, chart, bt, target_key_name)
+            info[i] = dict(policy='chart')
+        elif f['recurrence'] != 'statement' and policy != 'independent':
             src = f['source']
             policy = policy or default_policy(sec, sections[src], f)
             src_events = [dict(e) for e in events_by_section[src]]
@@ -2408,12 +2525,23 @@ def generate(structure, settings=None, tables=None, variant=0, previous=None, lo
     keys = [to_target(k) for k in keys]
     s['key'] = target_key
     s.pop('_target_mode', None)
-    if not loop_style:                        # loops are written in the target mode already
+    if not fixed_style:                       # loops and charts are written in the target mode already
         convert_modal(events_by_section, sections, keys, s, variant)
-    apply_colour(sections, events_by_section, funcs, keys, s, tables, variant, locked_colour)
+    if not chart_style:                       # a chart carries its own colour
+        apply_colour(sections, events_by_section, funcs, keys, s, tables, variant, locked_colour)
     for i, evs in events_by_section.items():
         if i not in locked_colour:
             realise(evs, keys[i])
+    if chart_style:                           # the chart's own spelling and slash bass notes; the chord itself is unchanged
+        for evs in events_by_section.values():
+            for e in evs:
+                root, bass = e.pop('chart_spelling')
+                b = e.pop('chart_bass', None)
+                sym = root + e['chord_symbol'][len(PC_NAMES[e['root_pc']]):]
+                if b is not None and b != e['root_pc']:
+                    e['bass_pc'] = b
+                    sym += '/' + bass
+                e['chord_symbol'] = sym
     validate(sections, events_by_section, s)
     smap = scale_map(sections, events_by_section, keys, bt)
     section_surprise(sections, events_by_section, keys, s, tables, info)

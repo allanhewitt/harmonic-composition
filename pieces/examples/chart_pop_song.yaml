@@ -1,0 +1,41 @@
+# A song written chord by chord, with a pop structure: intro, two verses, chorus, bridge, final chorus, outro.
+# The structure stage and the harmony stage are both your own here (model: explicit, style: chart), so the app only
+# builds the parts: pads, bass, lines, sequencers and drums, shaped by the curves and the density plan.
+# Run:  cd engine && python3 piece.py ../pieces/examples/chart_pop_song.yaml
+
+piece:
+  title: "Chart pop song"
+  key: D major
+  tempo: 112
+  meter: 4/4
+  length: 80
+  seed: 7
+
+structure:
+  model: explicit
+  explicit: |
+    intro 8
+    verse 16
+    chorus 8
+    verse 16
+    chorus 8
+    bridge 8
+    chorus 8
+    outro 8
+
+curve:
+  curve: auto
+
+harmony:
+  style: chart
+  # [name] gives chords for every section of that name; [name 2] only for its second occurrence.
+  # Each chord is followed by its length in bars (Dadd92 = Dadd9 for 2 bars). A shorter line repeats to fill the section.
+  chart: |
+    [intro]    Dadd94 Aadd94
+    [verse]    Dadd92 Aadd92 Gadd94
+    [chorus]   Bm2 G2 D2 A/C#2
+    [bridge]   Gmaj72 F#m7/C#2 Em72 A72
+    [outro]    D:8
+
+orchestration:
+  contour: curve_split
