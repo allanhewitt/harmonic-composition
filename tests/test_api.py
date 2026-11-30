@@ -189,4 +189,4 @@ def test_density_follows_the_curve_when_asked(client):
     cfg['curve']['curve'] = 'song_role'
     ok = client.post('/api/generate', json={'config': cfg, 'score': False})
     assert ok.status_code == 200, ok.text
-    assert ok.json()['curves']['density'] is True and ok.json()['plan']
+    assert ok.json()['curves']['density'] == 'curve' and ok.json()['plan']

@@ -25,6 +25,7 @@ All weights and rules here are DESIGN.
 """
 import copy, random
 import harmonic_engine as H
+import orchestration as O
 
 VERSION = '0.0.1'
 DEFAULTS = dict(name='Bass 960', length=8, grid='8', gate=0.5, transpose='fitted', reset='section',
@@ -120,7 +121,7 @@ def generate(doc, result, plan, settings=None):
         a, b = starts[k], starts[k + 1]
         if cfg['reset'] == 'phrase' or (cfg['reset'] == 'section' and st['first']):
             step_no = 0
-        n_on = max(1, round(L * DENSITY[st['level']]))
+        n_on = max(1, round(L * DENSITY[O.level_of(st, 'activity')]))
         active = set(pat['priority'][:n_on])
         for t in range(a, b, step_t):
             idx = step_no % L
@@ -140,6 +141,6 @@ def generate(doc, result, plan, settings=None):
                  patterns=len({tuple(p['intervals']) for _, p in phrase_pat}))
     return dict(id='bass', name=cfg['name'], kind='bass', channel=int(cfg['channel']), program=int(cfg['program']),
                 settings=cfg, notes=notes, stats=stats, staccato=True,
-                patterns=[dict(bar=st['bar'] + 1, level=st['level'], intervals=p['intervals'],
-                               active=sorted(p['priority'][:max(1, round(L * DENSITY[st['level']]))]))
+                patterns=[dict(bar=st['bar'] + 1, level=O.level_of(st, 'activity'), intervals=p['intervals'],
+                               active=sorted(p['priority'][:max(1, round(L * DENSITY[O.level_of(st, 'activity')]))]))
                           for st, p in phrase_pat])

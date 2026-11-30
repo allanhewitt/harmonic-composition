@@ -45,7 +45,7 @@ pads:           # step 4
   pad3: {enabled: true, voicing: smooth, articulation: hold, low: 55, high: 76, velocity: 60}
 orchestration:  # the shared density plan (levels 1-5) used by pads, bass and lines
   constant: pad2          # this pad plays throughout
-  contour: role           # role, rising, arch, flat, curve (follow the energy curve; needs curve: set above)
+  contour: role           # role, rising, arch, flat, curve (energy curve), curve_split (sound and activity separately); the last two need curve: set above
   randomness: 0.5
   phrase_changes: 0.5     # 0 = change only at section starts
   low: 1

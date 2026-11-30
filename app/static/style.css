@@ -59,3 +59,4 @@ th, td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid var
 .curves .c-sound { stroke: #1f6f8b; }
 .curves .c-activity { stroke: #b5651d; stroke-dasharray: 6 3; }
 .curves .c-energy { stroke: currentColor; stroke-width: 3; }
+.plan .bar.act { fill: #b5651d; }

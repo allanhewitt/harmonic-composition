@@ -120,14 +120,22 @@ function renderPlan(r) {
   const x = b => left + (b - 1) / bars * (W - left - 8), y = lv => top + (5 - lv) / 5 * (H - top - bottom);
   let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Density level per phrase">`;
   for (let lv = 1; lv <= 5; lv++) svg += `<text x="4" y="${y(lv) + 4}">${lv}</text>`;
+  const split = r.plan.some(p => p.sound_level != null);
   r.plan.forEach((p, i) => {
     const end = i + 1 < r.plan.length ? r.plan[i + 1].bar : bars + 1;
-    svg += `<rect class="bar" x="${x(p.bar) + 1}" y="${y(p.level)}" width="${Math.max(1, x(end) - x(p.bar) - 2)}" height="${y(0) - y(p.level)}" opacity="0.8"><title>Bars ${p.bar}–${end - 1}: level ${p.level} (target ${p.target})</title></rect>`;
+    const x0 = x(p.bar) + 1, w = Math.max(1, x(end) - x(p.bar) - 2);
+    if (split) {
+      const h = w / 2 - 0.5;
+      svg += `<rect class="bar" x="${x0}" y="${y(p.sound_level)}" width="${h}" height="${y(0) - y(p.sound_level)}" opacity="0.85"><title>Bars ${p.bar}–${end - 1}: sound level ${p.sound_level} (target ${p.sound_target ?? p.target})</title></rect>`;
+      svg += `<rect class="bar act" x="${x0 + h + 1}" y="${y(p.activity_level)}" width="${h}" height="${y(0) - y(p.activity_level)}" opacity="0.85"><title>Bars ${p.bar}–${end - 1}: activity level ${p.activity_level} (target ${p.activity_target ?? p.target})</title></rect>`;
+    } else {
+      svg += `<rect class="bar" x="${x0}" y="${y(p.level)}" width="${w}" height="${y(0) - y(p.level)}" opacity="0.8"><title>Bars ${p.bar}–${end - 1}: level ${p.level} (target ${p.target})</title></rect>`;
+    }
     svg += `<line class="target" x1="${x(p.bar)}" x2="${x(end)}" y1="${y(p.target)}" y2="${y(p.target)}"/>`;
     if (p.section_start) svg += `<text x="${x(p.bar) + 2}" y="${H - 8}">${esc(p.section)}</text>`;
   });
   svg += '</svg>';
-  $('#plan').innerHTML = `<div class="plan">${svg}</div><p class="muted">Bars are the level used in each phrase; dashed lines are the target from the chosen shape.</p>`;
+  $('#plan').innerHTML = `<div class="plan">${svg}</div><p class="muted">${split ? 'Left bar: sound level (pads, line participation). Right bar: activity level (bass, sequencers, drums, line density). ' : ''}Bars are the level used in each phrase; dashed lines are the target from the chosen shape.</p>`;
 }
 
 function renderCurves(r) {
@@ -149,7 +157,7 @@ function renderCurves(r) {
     + `<td>${s.energy.toFixed(2)}</td><td>${s.balance.toFixed(2)}</td><td>${s.order.toFixed(2)}</td><td>${s.similarity.toFixed(2)}</td></tr>`).join('');
   $('#curves').innerHTML = `<p class="muted">Curve: ${esc(what)} (${c.shape_led ? 'shape-led' : 'form-led'}${c.balance != null ? ', balance ' + esc(c.balance) : ''}). `
     + 'Lines: sound, activity and energy (the mean of the two). The curves are recorded with the piece. '
-    + (c.density ? 'The density plan follows the energy curve.' : 'The density plan does not follow them (set the Density plan shape to follow the energy curve).') + '</p>'
+    + (c.density === 'curve' ? 'The density plan follows the energy curve.' : c.density === 'curve_split' ? 'The density plan follows sound (pads, line participation) and activity (bass, sequencers, drums, line density) separately.' : 'The density plan does not follow them (set the Density plan shape to follow a curve).') + '</p>'
     + `<div class="plan curves">${svg}</div>`
     + '<table><thead><tr><th>Section</th><th>Bars</th><th>Sound</th><th>Activity</th><th>Energy</th><th>Balance</th><th>Order</th><th>Similarity</th></tr></thead>'
     + `<tbody>${rows}</tbody></table>`;

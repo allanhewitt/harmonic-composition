@@ -112,3 +112,30 @@ def test_density_plan_default_is_unchanged_by_choosing_a_curve():
     _, _, _, off = _plan_for('')
     _, _, _, on = _plan_for('curve: {curve: song_role}\n')
     assert off == on                                                    # contour stays role unless asked
+
+
+def test_split_equals_energy_when_curves_are_equal():
+    a = _plan_for('curve: {curve: song_role, balance: neutral}\norchestration: {contour: curve}\n')[3]
+    b = _plan_for('curve: {curve: song_role, balance: neutral}\norchestration: {contour: curve_split}\n')[3]
+    assert [p['level'] for p in a] == [p['level'] for p in b]
+    assert all(p['sound_level'] == p['activity_level'] for p in b)
+
+
+def test_split_follows_balance():
+    ctx, _, _, plan = _plan_for('curve: {curve: song_role, balance: sustained}\n'
+                                'orchestration: {contour: curve_split, randomness: 0, phrase_changes: 1}\n')
+    snd = sum(p['sound_level'] for p in plan) / len(plan)
+    act = sum(p['activity_level'] for p in plan) / len(plan)
+    assert snd > act + 0.3                                              # sustained: sound leads, activity follows
+
+
+def test_split_changes_what_families_play():
+    _, _, doc_a, _ = _plan_for('curve: {curve: song_role, balance: sustained}\norchestration: {contour: curve}\n')
+    _, _, doc_b, _ = _plan_for('curve: {curve: song_role, balance: sustained}\norchestration: {contour: curve_split}\n')
+    notes = lambda d, pid: len(next(p for p in d['parts'] if p['id'] == pid)['notes'])
+    assert notes(doc_a, 'bass') != notes(doc_b, 'bass') or notes(doc_a, 'pad3') != notes(doc_b, 'pad3')
+
+
+def test_legacy_contours_do_not_gain_split_keys():
+    plan = _plan_for('')[3]
+    assert all('sound_level' not in p for p in plan)

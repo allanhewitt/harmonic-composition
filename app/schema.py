@@ -165,8 +165,9 @@ def schema():
         dict(id='orchestration', label='Density plan', help='One shared plan (levels 1-5) for pads, bass and lines.', fields=[
             sel('orchestration.constant', 'Constant pad', [('pad2', '2-note pad'), ('pad3', '3-note pad')]),
             sel('orchestration.contour', 'Shape', [('role', 'Follow section roles'), ('rising', 'Rising'), ('arch', 'Arch'), ('flat', 'Flat'),
-                                          ('curve', 'Follow the energy curve (needs a curve)')],
-                help='"Follow the energy curve" sets each phrase\'s level from the mean energy of its bars. Choose a curve in the Curves menu first.'),
+                                          ('curve', 'Follow the energy curve (needs a curve)'),
+                                          ('curve_split', 'Follow sound and activity separately (needs a curve)')],
+                help='"Energy" sets each phrase\'s level from the mean energy of its bars. "Sound and activity separately" gives pads and line participation the sound curve, and bass, sequencers, drums and line density the activity curve. Choose a curve in the Curves menu first.'),
             rng('orchestration.randomness', 'Randomness'),
             rng('orchestration.phrase_changes', 'Changes at phrase starts', help='0 = only at section starts.'),
             num('orchestration.low', 'Lowest level', 1, 5),
