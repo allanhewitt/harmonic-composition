@@ -212,6 +212,16 @@ def schema():
             num('density.parts.descant', 'Keep: descant (%)', 0, 100),
             rng('density.randomness', 'Randomness'),
             txt('density.seed', 'Seed')]),
+        dict(id='live', label='Live Session export', help='The app always writes both exports. Arrange: one whole-song MIDI file per part, all from bar 1. Session: one clip per part per section (one scene per section), plus scene files and a launch sheet. These settings shape the Session clips: what happens to a note that is still sounding when its section ends.', fields=[
+            sel('live.boundary', 'Notes crossing a section boundary', [('carry', 'Carry (restated at the start of the next clip)'), ('cut', 'Cut at the bar line'), ('trim', 'Trim (end just before the bar line)')],
+                help='Drums are cut by default; set per part in the script under live.per_part.'),
+            num('live.min_remainder_beats', 'Shortest remainder to carry (beats)', 0, 16, 0.25),
+            rng('live.carry_velocity', 'Carried note velocity (share of the original)'),
+            num('live.trim_gap_ticks', 'Trim gap (ticks)', 0, 240),
+            flag('live.anchor', 'End anchor in each clip', 'A centred pitch wheel on the last tick keeps every clip exactly one section long.'),
+            flag('live.conductor', 'Tempo, meter and key in each clip'),
+            flag('live.empty_clips', 'Write empty clips for silent parts'),
+            flag('live.scene_files', 'Scene files (all parts of one section)')]),
         dict(id='rhythm', label='Rhythmic counterpoint', help='Four voices composed rhythm first, then given pitch. '
              'Evolves independently of the other families.', fields=[
             flag('rhythm.enabled', 'Include'),

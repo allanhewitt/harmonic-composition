@@ -71,6 +71,10 @@ def test_generate_and_fetch_files(client):
                        'marbles', 'rene', 'nodal'}
     z = client.get(f"/runs/{body['run']}/{body['files']['midi_zip']}")
     assert z.status_code == 200 and z.content[:2] == b'PK'
+    lz = client.get(f"/runs/{body['run']}/{body['files']['live_zip']}")                    # the Session export
+    assert lz.status_code == 200 and lz.content[:2] == b'PK'
+    sheet = client.get(f"/runs/{body['run']}/{body['files']['launch_sheet']}")
+    assert sheet.status_code == 200 and '## Scenes' in sheet.text
     res = client.get(f"/runs/{body['run']}/{body['files']['resolved']}")
     assert yaml.safe_load(res.text)['density']['keep'] == 70
     if shutil.which('lilypond'):
