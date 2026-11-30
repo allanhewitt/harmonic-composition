@@ -34,6 +34,7 @@
   <aside id="settings" class="settings" aria-label="Settings"></aside>
   <section class="results" aria-label="Results">
     <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="sheet">Sheet</button>
       <button role="tab" data-tab="score" aria-selected="true">Score</button>
       <button role="tab" data-tab="chart">Chart</button>
       <button role="tab" data-tab="structure">Structure</button>
@@ -43,6 +44,12 @@
       <button role="tab" data-tab="script">Script</button>
     </nav>
     <div id="files" class="files"></div>
+    <div class="tab" data-panel="sheet" hidden>
+      <div class="row"><button id="draw-sheet" type="button">Draw sheet</button>
+        <button id="download-sheet" type="button">Download sheet</button>
+        <span id="sheet-note" class="muted"></span></div>
+      <iframe id="sheet-frame" class="sheet-frame" title="Piece sheet: sections, chords, curves and density levels" sandbox></iframe>
+    </div>
     <div class="tab" data-panel="score"><div id="score" class="score"><p class="muted">Generate to see the score.</p></div></div>
     <div class="tab" data-panel="chart" hidden><pre id="chart" class="chart"></pre></div>
     <div class="tab" data-panel="structure" hidden><div id="structure"><p class="muted">Preview stage 2 to see the structure.</p></div></div>

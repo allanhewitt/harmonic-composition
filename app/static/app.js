@@ -94,6 +94,7 @@ async function showScript() {
 async function applyScript(text) {
   const r = await api('/api/script/parse', { method: 'POST', body: JSON.stringify({ yaml: text }) });
   config = r.config; renderSettings(); renderStages(); await showScript();
+  if (GATES.slice(0, 3).some(g => authored(g.id))) selectTab('sheet');
 }
 
 // ---- results
@@ -104,6 +105,7 @@ function renderResults(r) {
   if (r.files.score_pdf) links.push(`<a href="${base}${r.files.score_pdf}" target="_blank" rel="noopener">Score (PDF)</a>`);
   links.push(`<a href="${base}${r.files.midi_zip}">MIDI files (zip)</a>`);
   links.push(`<a href="${base}${r.files.resolved}">Resolved script</a>`);
+  if (r.files.sheet) links.push(`<a href="${base}${r.files.sheet}" target="_blank" rel="noopener">Sheet</a>`);
   $('#files').innerHTML = links.join(' · ');
   $('#score').innerHTML = r.pages.length
     ? r.pages.map((p, i) => `<img src="${base}${p}" alt="Score page ${i + 1}" loading="lazy">`).join('')
@@ -188,20 +190,25 @@ function keyOf(id) {
   };
   return keys[id]();
 }
+// A stage the script itself supplies counts as accepted: written structure, written curve levels, written chords.
+const AUTHORED = { curves: c => getPath(c, 'curve.curve') === 'explicit', structure: c => getPath(c, 'structure.model') === 'explicit',
+  harmony: c => getPath(c, 'harmony.style') === 'chart' };
+const authored = id => !!(AUTHORED[id] && AUTHORED[id](config));
 function gateState(id) {
+  if (authored(id)) return 'written';
   const pv = id === 'harmony' ? previews.harmony : previews.structure;
   if (accepted[id] != null) return accepted[id] === keyOf(id) ? 'accepted' : 'stale';
   return pv && pv.keys[id] === keyOf(id) ? 'previewed' : 'not run';
 }
 const gatesOn = () => $('#gates-on').checked;
-function currentGate() { return (GATES.find(g => gateState(g.id) !== 'accepted') || GATES[3]).id; }
+function currentGate() { return (GATES.find(g => !['accepted', 'written'].includes(gateState(g.id))) || GATES[3]).id; }
 
 function renderStages() {
   const bar = $('#stage-bar'); if (!bar) return;
   const cur = currentGate();
   bar.innerHTML = GATES.map((g, i) => {
     const st = gateState(g.id);
-    const text = g.id === 'parts' ? (last && st !== 'stale' ? 'generated' : 'not run') : st;
+    const text = g.id === 'parts' ? (last && st !== 'stale' ? 'generated' : 'not run') : st === 'written' ? 'in the script' : st;
     return `<li class="${st} ${g.id === viewGate ? 'current' : ''}" data-gate="${g.id}" tabindex="0" role="button">`
       + `<b>${i + 1}. ${g.label}</b><span class="state">${g.id === cur ? 'up next · ' : ''}${text}</span></li>`;
   }).join('');
@@ -217,6 +224,11 @@ function renderStageActions() {
   const note = t => { const n = document.createElement('span'); n.className = 'note'; n.textContent = t; box.append(n); };
   if (g === 'parts') {
     note('Generate parts builds the score, MIDI files and density plan from the accepted stages.');
+    return;
+  }
+  if (st === 'written') {
+    btn('Preview', () => runPreview(g));
+    note('Written in the script, so it counts as accepted. Preview it, or see the Sheet tab.');
     return;
   }
   btn(st === 'not run' || st === 'stale' ? 'Preview' : 'Refresh', () => runPreview(g));
@@ -301,6 +313,18 @@ function renderStructure(r) {
     + `<tbody>${rows}</tbody></table>`;
 }
 
+// ---- sheet: the one-page view of a script (sections, chords, curves, density levels)
+let sheetKey = null, sheetHtml = '';
+async function drawSheet() {
+  const key = JSON.stringify(config);
+  $('#sheet-note').textContent = 'Drawing…';
+  try {
+    sheetHtml = (await api('/api/sheet', { method: 'POST', body: JSON.stringify({ config }) })).html;
+    $('#sheet-frame').srcdoc = sheetHtml; sheetKey = key;
+    $('#sheet-note').textContent = 'Drawn from the current settings.';
+  } catch (e) { $('#sheet-note').textContent = ''; status(e.message, 'error'); }
+}
+
 // ---- actions
 async function generate() {
   if (gatesOn() && currentGate() !== 'parts') {
@@ -330,6 +354,7 @@ function selectTab(name) {
   document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
   document.querySelectorAll('.tab').forEach(p => { p.hidden = p.dataset.panel !== name; });
   if (name === 'script') showScript().catch(e => status(e.message, 'error'));
+  if (name === 'sheet' && sheetKey !== JSON.stringify(config)) drawSheet();
 }
 
 async function init() {
@@ -344,6 +369,14 @@ async function init() {
   renderStages();
   $('#apply-script').onclick = () => applyScript($('#script').value).then(() => status('Script applied.', 'ok')).catch(e => status(e.message, 'error'));
   $('#refresh-script').onclick = () => showScript();
+  $('#draw-sheet').onclick = drawSheet;
+  $('#download-sheet').onclick = async () => {
+    if (sheetKey !== JSON.stringify(config)) await drawSheet();
+    if (!sheetHtml) return;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([sheetHtml], { type: 'text/html' }));
+    a.download = (String(config.piece?.title || 'piece').replace(/[^A-Za-z0-9]+/g, '_') || 'piece') + '_sheet.html'; a.click();
+    URL.revokeObjectURL(a.href);
+  };
   $('#examples').onchange = async e => {
     if (!e.target.value) return;
     try { await applyScript((await api('/api/examples/' + encodeURIComponent(e.target.value))).yaml); status(`Loaded example ${e.target.value}.`, 'ok'); }
