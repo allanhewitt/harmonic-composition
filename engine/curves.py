@@ -23,6 +23,7 @@ All levels, rates and shapes are DESIGN heuristics, not measured values. To be t
 import copy
 import math
 import random
+import re
 
 import orchestration as O
 
@@ -294,6 +295,85 @@ def _params(entry, rng=None):
     return SHAPES[entry]['random'](rng) if rng else dict(SHAPES[entry]['params'])
 
 
+# ---------------------------------------------------------------------------------------------------------
+# explicit curves: sound and activity levels written by hand, section by section
+# ---------------------------------------------------------------------------------------------------------
+def _span(txt, what):
+    """'0.4' or '0.3 -> 0.6' (a ramp across the section) as (start, end)."""
+    parts = [x.strip() for x in re.split(r'->|\u2192', txt)]
+    try:
+        vals = [float(x) for x in parts]
+    except ValueError:
+        raise ValueError(f"{what} needs a number from 0 to 1, or a ramp such as 0.3 -> 0.6: {txt!r}")
+    if len(vals) > 2 or any(not 0 <= v <= 1 for v in vals):
+        raise ValueError(f"{what} needs one or two numbers from 0 to 1 (a ramp has two): {txt!r}")
+    return (vals[0], vals[-1])
+
+
+def parse_levels(text):
+    """Levels per section from lines such as '[verse] sound 0.5 activity 0.3 -> 0.5' or '[verse 2] ...'.
+    A heading with a name alone is used for every section of that name; with a number, for that one only.
+    Leaving out sound or activity makes it follow the other. Returns a list of plain dicts."""
+    out, seen = [], set()
+    for raw in str(text or '').splitlines():
+        line = re.sub(r'(^|\s)#.*$', '', raw).strip()
+        if not line:
+            continue
+        m = re.match(r'\[([^\]]*)\]\s*(.*)$', line)
+        if not m:
+            raise ValueError(f"Start each line with a section heading such as [verse] or [verse 2]: {raw.strip()!r}")
+        name = m[1].split()
+        if not name or len(name) > 2 or (len(name) == 2 and not name[1].isdigit()):
+            raise ValueError(f"Section headings look like [verse] or [verse 2]: [{m[1]}]")
+        key = (name[0].lower(), int(name[1]) if len(name) == 2 else None)
+        if key in seen:
+            raise ValueError(f"[{m[1]}] appears twice in the levels.")
+        seen.add(key)
+        vals = {}
+        for what, body in re.findall(r'(sound|activity)\s+([0-9.]+(?:\s*(?:->|\u2192)\s*[0-9.]+)?)', m[2]):
+            vals[what] = _span(body, f'{what} in [{m[1]}]')
+        rest = re.sub(r'(sound|activity)\s+[0-9.]+(?:\s*(?:->|\u2192)\s*[0-9.]+)?', '', m[2]).strip()
+        if rest or not vals:
+            raise ValueError(f"[{m[1]}] needs sound and/or activity levels, for example: sound 0.5 activity 0.3 -> 0.5"
+                             + (f" (could not read {rest!r})" if rest else ''))
+        sound = vals.get('sound') or vals['activity']
+        activity = vals.get('activity') or vals['sound']
+        out.append(dict(identity=key[0], occurrence=key[1], sound=list(sound), activity=list(activity)))
+    if not out:
+        raise ValueError("Curve 'explicit' needs levels: one line per section, such as [intro] sound 0.2 activity 0.1.")
+    return out
+
+
+def explicit_bars(rows, choice, total):
+    """Per-bar sound and activity from the written levels. Each section ramps from its start level to its end level;
+    the first `glide` bars of a section move in from the end of the one before, so levels do not jump."""
+    levels = choice['levels']
+    glide = int(choice.get('glide', 2))
+    sound, activity = [], []
+    prev = None
+    for s in rows:
+        lab = f"{s['identity']} {s['occurrence']}"
+        entry = next((l for l in levels if l['identity'] == s['identity'].lower() and l['occurrence'] == s['occurrence']), None) \
+            or next((l for l in levels if l['identity'] == s['identity'].lower() and l['occurrence'] is None), None)
+        if entry is None:
+            raise ValueError(f"The levels have no line for {lab}. Add [{s['identity']}] or [{lab}].")
+        n = s['bars']
+        for c, store in (('sound', sound), ('activity', activity)):
+            a, b = entry[c]
+            raw = [a + (b - a) * (k / (n - 1) if n > 1 else 0) for k in range(n)]
+            if prev is not None and glide > 0:
+                start = prev[c]
+                for k in range(min(glide, n)):
+                    raw[k] = start + (raw[k] - start) * (k + 1) / (glide + 1)
+            store.extend(raw)
+        prev = dict(sound=sound[-1], activity=activity[-1])
+    sound, activity = sound[:total], activity[:total]
+    mean = [(a + b) / 2 for a, b in zip(sound, activity)]
+    return dict(sound=sound, activity=activity, order=[clamp(0.75 + 0.1 * x) for x in mean],
+                similarity=[clamp(0.1 + 0.5 * x) for x in mean])
+
+
+
 def _pick(model, how, rng, names):
     """One entry id and its parameters from 'auto', 'random' or an id."""
     if how == 'auto':
@@ -311,15 +391,22 @@ def _pick(model, how, rng, names):
     return how, _params(how)
 
 
-def choose(model, setting, seed, names=None, lead_in='auto', balance=None):
+def choose(model, setting, seed, names=None, lead_in='auto', balance=None, levels=None, glide=2):
     """Resolve a curve setting to a plain, serialisable choice (or None for no curve).
 
-    setting: None or 'none'; 'auto'; 'random'; an entry id; a dict with an entry (or 'auto' or 'random') per curve
+    setting: None or 'none'; 'auto'; 'random'; an entry id; 'explicit' (levels written by hand, see parse_levels); a dict with an entry (or 'auto' or 'random') per curve
     such as {'sound': 'plateau', 'activity': 'arch'} (missing curves follow 'auto'); or a chain: a list of
     {'entry': id, 'share': fraction} for shape entries, in order across the piece.
     """
     if setting in (None, 'none', False):
         return None
+    if setting == 'explicit':
+        parsed = parse_levels(levels)
+        if not isinstance(glide, (int, float)) or isinstance(glide, bool) or glide < 0:
+            raise ValueError('glide is a number of bars, 0 or more.')
+        return dict(version=VERSION, mode='explicit', entries={c: 'explicit' for c in CURVES}, chain=None, params={},
+                    seed=seed, shape_led=False, edges=[], lead_in='off', balance=check_balance(balance),
+                    levels=parsed, glide=int(glide))
     rng = random.Random(f'curve:{seed}:{model}')
     params, chain, entries = {}, None, None
     if isinstance(setting, list):
@@ -488,7 +575,10 @@ def resolve(rows, choice, total):
     """Per-bar curves for the proposed structure, with a summary per section and the energy at every phrase start."""
     if choice is None:
         return None
-    if choice['chain']:
+    if choice.get('mode') == 'explicit':
+        eb = explicit_bars(rows, choice, total)
+        bars = {c: eb[c] for c in CURVES}
+    elif choice['chain']:
         bars = _chain_bars(choice['chain'], choice['params'], total)
     else:
         cache, bars = {}, {}
@@ -518,7 +608,7 @@ def resolve(rows, choice, total):
 # ---------------------------------------------------------------------------------------------------------
 # step 1 and 2 together, stopping at the proposed structure
 # ---------------------------------------------------------------------------------------------------------
-def propose(song=None, structure=None, curve='auto', variant=0, lead_in='auto', balance=None):
+def propose(song=None, structure=None, curve='auto', variant=0, lead_in='auto', balance=None, levels=None, glide=2):
     """Song parameters, a curve choice, and a proposed structure. No harmony, no parts.
 
     Returns dict(song, structure, curve, plan). `curve` as in choose(); None gives the structure stage exactly as
@@ -532,7 +622,7 @@ def propose(song=None, structure=None, curve='auto', variant=0, lead_in='auto', 
     names = None
     if cfg['model'] == 'explicit':
         names = [n for n, _ in G.parse_rows(cfg['explicit'])]
-    choice = choose(cfg['model'], curve, g['seed'], names, lead_in, balance)
+    choice = choose(cfg['model'], curve, g['seed'], names, lead_in, balance, levels, glide)
     if choice and choice['shape_led']:
         cfg['hints'] = choice['edges']
     rows, used = C.structure_with_target(g, cfg, variant)

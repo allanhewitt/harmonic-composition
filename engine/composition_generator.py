@@ -356,7 +356,8 @@ def curve_choice(g, cfg, curve=None):
     lead = curve.get('lead_in') or 'auto'
     lead = 'off' if lead == 'none' else lead
     choice = CV.choose(cfg['model'], setting, g['seed'], names, lead,
-                       None if balance in ('', 'none') else balance)
+                       None if balance in ('', 'none') else balance, curve.get('levels'),
+                       2 if curve.get('glide') in (None, '') else curve['glide'])
     if choice and choice['shape_led']:
         cfg['hints'] = choice['edges']
     return choice

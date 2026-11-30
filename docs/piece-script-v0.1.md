@@ -33,7 +33,13 @@ structure:      # step 2 (GCL Version One v0.3 form models)
   repeats_keep_shape: true
   explicit: "intro 8\nverse 16\n..."   # used by model: explicit
 curve:          # optional overall curves (sound, activity, energy, balance, order, similarity); off by default
-  curve: none             # none, auto (suits the form), random, an entry id (song_role, arch, ...), a dict per curve, or a chain
+  curve: none             # none, auto (suits the form), random, explicit, an entry id (song_role, arch, ...), a dict per curve, or a chain
+  levels: |               # curve: explicit. One line per section, levels 0 to 1; an arrow ramps across the section
+    [intro]    sound 0.15 -> 0.40  activity 0.05 -> 0.15
+    [verse]    sound 0.50          activity 0.30 -> 0.50
+    [verse 2]  sound 0.60          activity 0.60          # [verse 2] is that one only; [verse] covers the rest
+                          # leave out sound or activity and it follows the other. Order and similarity follow the mean.
+  glide: 2                # explicit: the first bars of each section move in from the one before (0 = straight to the new level)
   lead_in: auto           # auto, off (none also works), on, a number of bars, or {bars: 2, overrides: {3: 'dip:1'}}
   balance: none           # none, neutral, sustained, busy, sustained_to_busy, busy_to_sustained, alternate, a number or a list
                           # the resolved script adds curve.chosen (read-only). With a curve chosen the structure may follow a

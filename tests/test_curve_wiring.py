@@ -52,7 +52,7 @@ def test_bad_curve_names_are_errors():
 
 def test_script_defaults_are_off_and_section_is_known():
     assert 'curve' in P.SECTIONS
-    assert P.defaults()['curve'] == dict(curve='none', lead_in='auto', balance='none')
+    assert P.defaults()['curve'] == dict(curve='none', lead_in='auto', balance='none', levels='', glide=2)
     cfg = P.parse('piece: {title: x}\ncurve: {curve: auto}\n')
     assert cfg['curve']['curve'] == 'auto' and cfg['curve']['balance'] == 'none'
 
