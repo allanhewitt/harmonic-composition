@@ -1,0 +1,73 @@
+# Slow evolution in D dorian, Tangerine Dream style harmony: long chords, the dorian G major and B natural as the colour.
+# Structure, curves and chords are written by hand (model: explicit, style: chart), so the app only builds the parts.
+# Seq Drift is the only sequencer on: every chord is four bars or longer, so the parts cross to each new chord one at a time.
+# Run:  cd engine && python3 piece.py ../pieces/examples/td_d_dorian_slow_evolution.yaml
+
+piece:
+  title: "Slow evolution in D dorian"
+  key: D dorian
+  tempo: 100
+  meter: 4/4
+  length: 144
+  seed: 11
+
+structure:
+  model: explicit
+  explicit: |
+    intro 16
+    verse 32
+    chorus 16
+    verse 32
+    bridge 16
+    chorus 16
+    outro 16
+
+# Levels from 0 to 1, written by hand. A ramp (0.3 -> 0.6) runs across the section; the first two bars of each
+# section move in from the one before. The density plan reads sound and activity separately (contour: curve_split).
+curve:
+  curve: explicit
+  glide: 2
+  levels: |
+    [intro]     sound 0.15 -> 0.40   activity 0.05 -> 0.15    # emerges slowly
+    [verse]     sound 0.45 -> 0.60   activity 0.20 -> 0.40
+    [chorus]    sound 0.70           activity 0.45 -> 0.55
+    [verse 2]   sound 0.60           activity 0.40 -> 0.60    # denser than the first verse
+    [bridge]    sound 0.50 -> 0.25   activity 0.15            # thins out
+    [chorus 2]  sound 0.75 -> 0.90   activity 0.50 -> 0.75    # the peak
+    [outro]     sound 0.50 -> 0.10   activity 0.30 -> 0.00
+
+harmony:
+  style: chart
+  chart: |
+    [intro]    Dm9:8 Gsus2:4 Dm7:4
+    [verse]    Dm7:4 Gadd9:4 Cmaj7:4 Am7:4
+    [verse 2]  Dm9:4 Gadd9:4 Fmaj7:4 Cmaj7:4 Dm7:4 Em7:4 Gadd9:4 Dm6:4
+    [chorus]   Fmaj7:4 Cmaj7:4 Gadd9:4 Dm7:4
+    [bridge]   Em7:4 G6:4 Bm7b5:4 Am7:4
+    [outro]    Dm7:8 Dm9:8
+
+orchestration:
+  contour: curve_split
+  randomness: 0.1          # low, so the parts follow the written curves closely
+
+sequencers:
+  m960: {enabled: false}
+  euclid: {enabled: false}
+  poly: {enabled: false}
+  tb303: {enabled: false}
+  turing: {enabled: false}
+  metro: {enabled: false}
+  marbles: {enabled: false}
+  rene: {enabled: false}
+  nodal: {enabled: false}
+  drift:
+    enabled: true
+    arrival: 1.0
+    lag: 0.9
+    min_chord_bars: 4
+    seed: 2
+
+output:
+  folder: td_d_dorian_slow_evolution
+  score: false
+  midi: true

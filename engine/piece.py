@@ -48,7 +48,7 @@ def defaults():
         piece=dict(title='Untitled piece', key='C major', tempo=100, meter='4/4', length=64, seed=42),
         structure=copy.deepcopy(C.STRUCTURE_DEFAULTS),
         stages=dict(structure_variant=0, harmony_variant=0),
-        curve=dict(curve='none', lead_in='auto', balance='none'),
+        curve=dict(curve='none', lead_in='auto', balance='none', levels='', glide=2),
         harmony={},
         pads=PT.default_settings(),
         orchestration=copy.deepcopy(O.DEFAULTS),

@@ -135,10 +135,15 @@ def schema():
         dict(id='curve', label='Curves', help='Step 2 option: overall sound, activity and energy curves for the piece. '
              'None leaves the structure and everything after it as it was. A curve is chosen before the structure and '
              'the structure follows it.', fields=[
-            sel('curve.curve', 'Curve', [('none', 'None'), ('auto', 'Auto (suits the form)'), ('random', 'Random')]
+            sel('curve.curve', 'Curve', [('none', 'None'), ('auto', 'Auto (suits the form)'), ('random', 'Random'),
+                                         ('explicit', 'Explicit (levels you write)')]
                 + [(k, k.replace('_', ' ')) for k in list(CV.SONGS) + list(CV.SHAPES)],
                 help='Song entries give levels by section name; shapes run across the piece. Free forms may take the shape\'s '
                      'edges as section boundaries.'),
+            dict(path='curve.levels', label='Levels (curve: explicit)', type='textarea',
+                 help='One line per section, such as [verse] sound 0.5 activity 0.3 -> 0.5. Levels run from 0 to 1; an arrow ramps across the section. '
+                      '[verse 2] sets that one only. Leave out sound or activity and it follows the other.'),
+            num('curve.glide', 'Glide (bars)', 0, 16, 1, help='Explicit levels: bars at the start of a section that move in from the section before. 0 steps straight to the new level.'),
             sel('curve.lead_in', 'Lead-ins', [('auto', 'Auto (verse builds to chorus, bridge dips)'), ('off', 'Off')],
                 help='A short build or dip in the last bars before a rise in level. Bars and per-section overrides can be set in the script.'),
             sel('curve.balance', 'Balance', [('none', 'The entry\'s own')] + [(k, k.replace('_', ' ')) for k in CV.BALANCE],
