@@ -10,7 +10,11 @@ are kept and passed to that stage.
 
 - **One command:** `cd engine && python3 piece.py ../pieces/examples/td_d_dorian_slow_evolution.yaml --all` builds the
   parts, draws the one-page sheet (`<stem>_sheet.html`: sections, the chord under every bar, the sound and activity
-  curves, the density levels) and zips the MIDI (`<stem>_midi.zip`). `--sheet` and `--zip` do one each.
+  curves, the density levels), zips the MIDI (`<stem>_midi.zip`, the Arrange export) and writes the Live Session export
+  (`<stem>_live.zip`). `--sheet`, `--zip` and `--live` do one each.
+- **Two exports for Ableton Live.** *Arrange*: one whole-song MIDI file per part, all starting at bar 1 (drop each onto
+  a track in Arrangement View). *Session*: one clip per part per section, one scene per section (see `live` below).
+  The app always writes both and links each: "Arrange: whole-song MIDI (zip)" and "Session: clips per section (zip)".
 - **In the app:** opening a script that writes its own stages (`structure.model: explicit`, `curve.curve: explicit`,
   `harmony.style: chart`) shows the Sheet tab. Those stages count as accepted ("in the script"), so Generate parts needs
   no review. Stages the script leaves to the app still go through the preview and accept steps. Each run keeps the sheet.
@@ -163,6 +167,27 @@ output:         # command line only; the web app manages its own folders
   score: true
   midi: true
 ```
+
+## Live Session export (`live`)
+
+```yaml
+live:
+  enabled: false            # the app and --all/--live switch it on; the script default is off
+  boundary: carry           # what happens to a note still sounding at the end of its section: carry, cut or trim
+  per_part: {drums: cut}    # a part's name, id or kind overrides the general policy
+  min_remainder_beats: 1.0  # carry only if at least this much of the note is left
+  carry_velocity: 0.85      # a carried note restarts at this share of its original velocity
+  trim_gap_ticks: 30        # trim: end this many ticks before the bar line
+  anchor: true              # centred pitch wheel on each clip's last tick, so the clip is exactly one section long
+  conductor: true           # tempo, meter and the section's key travel with every clip
+  empty_clips: false        # also write a file for a part that is silent in a section
+  scene_files: true         # scenes/NN Section.mid: every part of one section in one file
+```
+
+Written to `<stem>_live/` and zipped as `<stem>_live.zip` (relative paths): `parts/NN Part name/SS Section.mid`
+(one clip per part per section, from tick 0), `scenes/SS Section.mid`, `<stem>_launch_sheet.md` and
+`<stem>_live_manifest.json` (every boundary note: part, join, bar, pitch, action, remainder). A silent part has no file
+for that section, which leaves an empty slot in Live. The Arrange files and everything else are unchanged.
 
 ## Reserved for v0.2
 

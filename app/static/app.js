@@ -103,7 +103,9 @@ function renderResults(r) {
   const base = `/runs/${r.run}/`;
   const links = [];
   if (r.files.score_pdf) links.push(`<a href="${base}${r.files.score_pdf}" target="_blank" rel="noopener">Score (PDF)</a>`);
-  links.push(`<a href="${base}${r.files.midi_zip}">MIDI files (zip)</a>`);
+  links.push(`<a href="${base}${r.files.midi_zip}" title="Whole-song MIDI file per part, all from bar 1: Live Arrangement View">Arrange: whole-song MIDI (zip)</a>`);
+  if (r.files.live_zip) links.push(`<a href="${base}${r.files.live_zip}" title="One clip per part per section, one scene per section: Live Session View">Session: clips per section (zip)</a>`);
+  if (r.files.launch_sheet) links.push(`<a href="${base}${r.files.launch_sheet}" target="_blank" rel="noopener">Launch sheet</a>`);
   links.push(`<a href="${base}${r.files.resolved}">Resolved script</a>`);
   if (r.files.sheet) links.push(`<a href="${base}${r.files.sheet}" target="_blank" rel="noopener">Sheet</a>`);
   $('#files').innerHTML = links.join(' · ');

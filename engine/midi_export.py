@@ -72,7 +72,21 @@ def conductor(result, end_tick, title):
     return encode(ev, end_tick)
 
 
-def part_track(part, end_tick):
+def clip_conductor(result, end_tick, title, key):
+    """Tempo, meter and key only, for one Session clip file (no section markers)."""
+    s = result['settings']
+    num, den = map(int, s['meter'].split('/'))
+    quarter_bpm = float(s['tempo']) * N.tempo_beat(s['meter'])[1]
+    tempo = round(60_000_000 / quarter_bpm)
+    pc, mode = H.parse_key(key)
+    sf = SHARPS_FLATS[(pc - MODE_OFFSET[mode]) % 12]
+    ev = [(0, 0, meta_text(0x03, title)), (0, 1, b'\xff\x51\x03' + tempo.to_bytes(3, 'big')),
+          (0, 1, b'\xff\x58\x04' + bytes([num, int(math.log2(den)), 24, 8])),
+          (0, 2, b'\xff\x59\x02' + bytes([sf % 256, int(H.REFERENCE_MODE[mode] == 'minor')]))]
+    return encode(ev, end_tick)
+
+
+def part_track(part, end_tick, anchor=True):
     ch = part['channel']
     if not 0 <= ch <= 15:
         raise ValueError(f"{part['name']}: channel must be 0-15.")
@@ -88,7 +102,8 @@ def part_track(part, end_tick):
             raise ValueError(f"{part['name']}: overlapping notes on pitch {p} at tick {on}.")
         active[p] = off
         ev += [(on, 4, bytes([0x90 | ch, p, n['velocity']])), (off, 3, bytes([0x80 | ch, p, 0]))]
-    ev.append((end_tick, 5, bytes([0xE0 | ch, 0x00, 0x40])))      # centred pitch wheel: end anchor
+    if anchor:
+        ev.append((end_tick, 5, bytes([0xE0 | ch, 0x00, 0x40])))  # centred pitch wheel: end anchor
     return encode(ev, end_tick)
 
 

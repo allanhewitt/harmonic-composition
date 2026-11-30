@@ -2,8 +2,9 @@
 
     python3 piece.py my_piece.yaml            # score (PDF, if LilyPond is installed) and MIDI
     python3 piece.py my_piece.yaml --no-score
-    python3 piece.py my_piece.yaml --all      # build, draw the one-page sheet (<stem>_sheet.html) and zip the MIDI
-                                              # (--sheet and --zip do one each)
+    python3 piece.py my_piece.yaml --all      # build, draw the one-page sheet (<stem>_sheet.html), zip the MIDI
+                                              # (Arrange) and write the Live Session clips (<stem>_live.zip)
+                                              # (--sheet, --zip and --live do one each)
 
 Anything left out of the script takes its default. Next to the outputs the runner writes
 <stem>_resolved.yaml: the script with every default filled in, so a result can always be rebuilt exactly.
@@ -22,6 +23,7 @@ Sections of the script (all optional except piece):
   lines          tenor / alto / descant settings and seed; enabled: false to leave them out
   sequencers     one entry per sequencer engine (m960, ...), each on by default; enabled: false to leave it out
   density        keep (0-100), mode (even/flatten/contrast), per-part keep, randomness, seed
+  live           enabled, boundary, per_part, ... (Ableton Live Session clips, one per part per section)
   output         folder, stem, score, midi
 """
 import copy, json, sys
@@ -39,10 +41,11 @@ import counterpoint as CP
 import drums as DR
 import notation as N
 import midi_export as MX
+import live_export as LV
 
 VERSION = '0.0.1'
 SECTIONS = ('piece', 'stages', 'structure', 'curve', 'harmony', 'pads', 'orchestration', 'bass', 'lines', 'sequencers', 'rhythm', 'drums', 'density',
-            'output')
+            'live', 'output')
 
 
 def defaults():
@@ -60,6 +63,7 @@ def defaults():
         rhythm=CP.defaults(),
         drums=DR.defaults(),
         density=copy.deepcopy(T.DEFAULTS),
+        live=copy.deepcopy(LV.DEFAULTS),
         output=dict(folder='piece_output', stem=None, score=True, midi=True))
 
 
@@ -146,7 +150,7 @@ def build(cfg):
     return ctx, result, doc, plan
 
 
-def render(cfg, folder, stem, score=True, midi=True, sheet=False):
+def render(cfg, folder, stem, score=True, midi=True, sheet=False, live=None):
     """Build the piece described by a merged script `cfg` and write its outputs into `folder`."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -160,6 +164,13 @@ def render(cfg, folder, stem, score=True, midi=True, sheet=False):
         written += N.write_score(result, doc, folder, stem, title=str(pc['title']), subtitle=sub)
     if midi:
         written += MX.write(result, doc, folder / f'{stem}_midi', stem, title=str(pc['title']))
+    lv = LV.check(cfg.get('live'))
+    if live is not None:                         # the caller can switch the Session export on or off for this run
+        lv['enabled'] = bool(live)
+    if lv['enabled']:                            # Ableton Live Session View: one clip per part per section
+        live_dir = folder / f'{stem}_live'
+        written += LV.write(result, doc, live_dir, stem, lv, title=str(pc['title']))
+        written.append(LV.bundle(live_dir, folder / f'{stem}_live.zip'))
     resolved = folder / f'{stem}_resolved.yaml'
     resolved.write_text(dump(resolve(cfg, ctx, result), header=provenance(result)))
     written.append(resolved)
@@ -215,12 +226,12 @@ def parse(text):
     return merge(defaults(), script)
 
 
-def run(path, score=None, midi=None, sheet=False, zip_midi=False):
+def run(path, score=None, midi=None, sheet=False, zip_midi=False, live=None):
     cfg = load(path)
     out = cfg['output']
     stem = out['stem'] or Path(path).stem
     r = render(cfg, out['folder'], stem, out['score'] if score is None else score,
-               out['midi'] if midi is None else midi, sheet=sheet)
+               out['midi'] if midi is None else midi, sheet=sheet, live=live)
     if zip_midi:                                 # one zip of the MIDI files, ready to send or import
         import zipfile
         src = Path(out['folder']) / f'{stem}_midi'
@@ -239,7 +250,8 @@ if __name__ == '__main__':
         sys.exit(__doc__)
     everything = '--all' in sys.argv              # one command: build, draw the sheet, zip the MIDI
     r = run(args[0], score=False if '--no-score' in sys.argv else None,
-            sheet=everything or '--sheet' in sys.argv, zip_midi=everything or '--zip' in sys.argv)
+            sheet=everything or '--sheet' in sys.argv, zip_midi=everything or '--zip' in sys.argv,
+            live=True if everything or '--live' in sys.argv else None)
     print(H.chart_text(r['result']))
     for p in r['doc']['parts']:
         kept = r['doc']['thinning']['report'].get(p['id'], {}).get('kept')

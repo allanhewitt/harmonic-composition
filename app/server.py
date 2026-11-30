@@ -187,7 +187,7 @@ def api_generate(body: dict):
     folder = RUNS / run_id
     want_score = bool(body.get('score', True)) and bool(shutil.which('lilypond'))
     try:
-        out = P.render(cfg, folder, stem, score=want_score, midi=True, sheet=True)
+        out = P.render(cfg, folder, stem, score=want_score, midi=True, sheet=True, live=True)   # Arrange and Session both
     except Exception as e:
         shutil.rmtree(folder, ignore_errors=True)
         raise error(e)
@@ -199,6 +199,11 @@ def api_generate(body: dict):
         for f in sorted(midi_dir.iterdir()):
             z.write(f, f.name)
     files['midi_zip'] = zpath.name
+    files['live_zip'] = f'{stem}_live.zip'                                     # Session: one clip per part per section
+    sheet_src = folder / f'{stem}_live' / f'{stem}_launch_sheet.md'
+    if sheet_src.is_file():
+        shutil.copyfile(sheet_src, folder / sheet_src.name)
+        files['launch_sheet'] = sheet_src.name
     pages = []
     pdf = folder / f'{stem}_score.pdf'
     if pdf.exists():
