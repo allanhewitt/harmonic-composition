@@ -22,6 +22,7 @@ All weights and ladders are DESIGN.
 """
 import copy, math, random
 import harmonic_engine as H
+import orchestration as O
 
 VERSION = '0.0.1'
 LINES = {
@@ -50,9 +51,11 @@ def metric_weight(t, bt, beat):
     return 0.25
 
 
-def phrase_rhythm(rng, a, b, cfg, level, chord_starts, taken, bt, beat):
-    """Onsets and durations for one phrase [a, b)."""
-    dens, part, on = cfg['ladder'][level]
+def phrase_rhythm(rng, a, b, cfg, level, chord_starts, taken, bt, beat, sound_level=None):
+    """Onsets and durations for one phrase [a, b). Density follows `level` (activity); participation and entry follow
+    `sound_level` when the plan has one."""
+    dens = cfg['ladder'][level][0]
+    part, on = cfg['ladder'][level if sound_level is None else sound_level][1:]
     if not on:
         return []
     slots = list(range(a, b, cfg['grid']))
@@ -169,16 +172,17 @@ def generate(doc, result, plan, settings=None):
         for k, st in enumerate(plan):
             a, b = bounds[k], bounds[k + 1]
             sec = sections[st['section']]
-            key = (sec['identity'], b - a, st['level'], st['first'])
+            act, snd = O.level_of(st, 'activity'), O.level_of(st, 'sound')
+            key = (sec['identity'], b - a, act, snd, st['first'])
             if key in bank and rng.random() < 0.8:
                 rhythm = bank[key]                           # related repeat / motif repetition
-            elif not st['first'] and first_rhythm and first_rhythm[0] == (b - a, st['level']) and rng.random() < 0.6:
+            elif not st['first'] and first_rhythm and first_rhythm[0] == (b - a, act, snd) and rng.random() < 0.6:
                 rhythm = [r for r in first_rhythm[1] if rng.random() > 0.15] or first_rhythm[1]
             else:
-                rhythm = phrase_rhythm(rng, a, b, cfg, st['level'], chord_starts, taken, bt, beat)
+                rhythm = phrase_rhythm(rng, a, b, cfg, act, chord_starts, taken, bt, beat, snd)
             bank.setdefault(key, rhythm)
             if st['first']:
-                first_rhythm = ((b - a, st['level']), rhythm)
+                first_rhythm = ((b - a, act, snd), rhythm)
             for i, (off, dur) in enumerate(rhythm):
                 t = a + off
                 ev = chord_at(events, t)
@@ -194,7 +198,7 @@ def generate(doc, result, plan, settings=None):
                 else:
                     strong = metric_weight(t, bt, beat) >= 0.7
                     p = melodic_pitch(ev, prev, cfg, strong, i == len(rhythm) - 1, off / max(1, b - a), rng)
-                vel = cfg['velocity'] if cfg['vel_fixed'] else max(1, min(127, cfg['velocity'] + 4 * (st['level'] - 3)
+                vel = cfg['velocity'] if cfg['vel_fixed'] else max(1, min(127, cfg['velocity'] + 4 * (snd - 3)
                                                                           + (6 if t % bt == 0 else 0)))
                 if notes and notes[-1]['start'] + notes[-1]['duration'] > t:
                     notes[-1]['duration'] = t - notes[-1]['start']      # monophonic

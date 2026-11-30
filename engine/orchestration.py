@@ -57,8 +57,36 @@ def contour_value(kind, sec, i, n):
     raise ValueError(f'Unknown contour {kind!r}.')
 
 
+def level_of(st, kind):
+    """A phrase's level as one family reads it: 'sound' (pad voices, line participation) or 'activity' (steps and
+    notes: bass, sequencers, line density, drums). Plans without a split give the one level for both."""
+    return st.get(f'{kind}_level', st['level'])
+
+
+def _curve_series(cfg):
+    """Per-bar series for the curve contours: (sound, activity), or None. 'curve' reads energy for both."""
+    curves = cfg.get('curves')
+    if cfg['contour'] not in ('curve', 'curve_split'):
+        return None
+    if not curves:
+        raise ValueError("Density shape 'curve' needs an overall curve: choose one in the Curves menu "
+                         "(script: curve: {curve: auto}).")
+    if cfg['contour'] == 'curve':
+        return curves['energy'], curves['energy']
+    return curves['sound'], curves['activity']
+
+
+def _phrase_mean(series, bar, end):
+    seg = series[bar:max(end, bar + 1)]
+    return max(0.0, min(1.0, sum(seg) / len(seg)))
+
+
 def plan_levels(result, top, cfg):
-    """Density level at every phrase start."""
+    """Density level at every phrase start.
+
+    Contours role, rising, arch and flat give one level per phrase. Contours curve (the energy curve for both) and
+    curve_split (the sound curve and the activity curve separately) also give `sound_level` and `activity_level`;
+    with equal curves they are equal, and the result matches 'curve'."""
     rng = random.Random(f"orchestration-{cfg['seed']}")
     lo, hi = int(cfg['low']), int(cfg['high'] or top)
     if not 1 <= lo <= hi <= top:
@@ -66,21 +94,14 @@ def plan_levels(result, top, cfg):
     r = float(cfg['randomness'])
     secs = result['sections']
     bds = boundaries(result)
-    energy = None
-    if cfg['contour'] == 'curve':                                       # follow the overall energy curve (see curves.py)
-        energy = cfg.get('energy')
-        if not energy:
-            raise ValueError("Density shape 'curve' needs an overall curve: choose one in the Curves menu "
-                             "(script: curve: {curve: auto}).")
+    series = _curve_series(cfg)
+    if series is not None:
+        return _curve_plan(bds, series, lo, hi, r, cfg, rng)
     plan, level, remembered = [], None, {}
-    for k, bd in enumerate(bds):
+    for bd in bds:
         sec = secs[bd['section']]
         key = sec['identity']
-        if energy is not None:
-            end = bds[k + 1]['bar'] if k + 1 < len(bds) else len(energy)
-            seg = energy[bd['bar']:max(end, bd['bar'] + 1)]             # mean energy over the phrase
-            target = lo + round(max(0.0, min(1.0, sum(seg) / len(seg))) * (hi - lo))
-        elif bd['first'] and key in remembered:
+        if bd['first'] and key in remembered:
             target = remembered[key]                                    # related repeat
         else:
             target = lo + round(contour_value(cfg['contour'], sec, bd['section'], len(secs)) * (hi - lo))
@@ -98,9 +119,41 @@ def plan_levels(result, top, cfg):
             elif u < 0.5 * r * scale:
                 level += rng.choice((-1, 1))                            # drift off target
         level = max(lo, min(hi, level))
-        if bd['first'] and energy is None:
+        if bd['first']:
             remembered[key] = level
         plan.append(dict(bd, level=level, target=target))
+    return plan
+
+
+def _curve_plan(bds, series, lo, hi, r, cfg, rng):
+    """Levels that follow the curves: each phrase's target is the mean curve value over its bars. The same random
+    draws move both levels, so equal curves give equal levels (same stepping rules as the other contours)."""
+    total = len(series[0])
+    walk, plan = {}, []
+    for k, bd in enumerate(bds):
+        end = bds[k + 1]['bar'] if k + 1 < len(bds) else total
+        tgt = {kind: lo + round(_phrase_mean(ser, bd['bar'], end) * (hi - lo)) for kind, ser in zip(('sound', 'activity'), series)}
+        if k == 0:
+            walk = dict(tgt)
+        else:
+            scale = 1.0 if bd['first'] else float(cfg['phrase_changes'])
+            u, d = rng.random(), rng.choice((-1, 1))                   # drawn every phrase, so both walks share them
+            for kind in walk:
+                level, target = walk[kind], tgt[kind]
+                if level != target:
+                    step = 1 if target > level else -1
+                    if u < (1 - 0.6 * r) * scale:
+                        level += step
+                    elif u < (1 - 0.6 * r) * scale + 0.15 * r * scale:
+                        level -= step
+                elif u < 0.5 * r * scale:
+                    level += d
+                walk[kind] = level
+        walk = {kind: max(lo, min(hi, v)) for kind, v in walk.items()}
+        mean_level = (walk['sound'] + walk['activity'] + 1) // 2        # one level for displays and any reader without a split
+        plan.append(dict(bd, level=mean_level, target=(tgt['sound'] + tgt['activity'] + 1) // 2,
+                         sound_level=walk['sound'], activity_level=walk['activity'],
+                         sound_target=tgt['sound'], activity_target=tgt['activity']))
     return plan
 
 
@@ -121,7 +174,7 @@ def arrange_pads(doc, result, settings=None):
     # active voice positions (0 = lowest) for each plan segment
     active, segs = [], []
     for k, p in enumerate(plan):
-        want = min(p['level'] - 1, nv)
+        want = min(level_of(p, 'sound') - 1, nv)
         while len(active) < want:
             free = [v for v in range(nv) if v not in active]
             active.append(rng.choice(free))
@@ -129,7 +182,7 @@ def arrange_pads(doc, result, settings=None):
             active.remove(rng.choice(active))
         a = p['bar'] * bt
         b = plan[k + 1]['bar'] * bt if k + 1 < len(plan) else end
-        segs.append(dict(start=a, end=b, voices=sorted(active), restrike=p['level'] == top, level=p['level']))
+        segs.append(dict(start=a, end=b, voices=sorted(active), restrike=level_of(p, 'sound') == top, level=level_of(p, 'sound')))
     # rebuild the variable pad's notes from its voicings, per chord span split at segment starts
     spans = doc['chords']
     pieces = []

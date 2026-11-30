@@ -27,6 +27,7 @@ All mappings are DESIGN.
 """
 import copy, random
 import harmonic_engine as H
+import orchestration as O
 
 VERSION = '0.1.0'
 MODES = ('adapted', 'transposed', 'independent')
@@ -105,7 +106,7 @@ class Context:
         self.sections = result['sections']
         self.home_key = result['keys'][0] if result.get('keys') else self.events[0]['scale']
         bounds = [st['bar'] * self.bar for st in plan] + [self.end]
-        self.phrases = [dict(start=bounds[i], end=bounds[i + 1], level=st['level'], first=st['first'],
+        self.phrases = [dict(start=bounds[i], end=bounds[i + 1], level=O.level_of(st, 'activity'), sound_level=O.level_of(st, 'sound'), first=st['first'],
                              section=st['section'], identity=self.sections[st['section']]['identity'],
                              occurrence=self.sections[st['section']]['occurrence'])
                         for i, st in enumerate(plan)]
