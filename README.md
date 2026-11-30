@@ -7,7 +7,11 @@ and develop in Logic. The composer sets parameters; the machine makes every chor
 three lines, a density filter, score engraving and MIDI files; ten sequencers (960, Euclidean, Polymetric, TB-303,
 Turing, Metropolix, Marbles, René, Nodal, and Drift for slow harmony, off by default), each following the chords or static (Drift always follows them); and a rhythmic counterpoint family
 (four voices, rhythm first, then Markov or step-pattern pitch); and a drum family (Drum Machine, Drummer for
-Superior Drummer, Percussion). Line embellishments, per-section settings and live MIDI are planned in [docs/roadmap.md](docs/roadmap.md).
+Superior Drummer, Percussion). Pieces can also be written by hand as a script (structure, curves and chords) and
+the program then builds only the parts: the **prompt to piece** workflow (30 November 2026). A one-page sheet
+(sections, chords, sound and activity curves, density levels) and two Ableton Live exports (Arrange and Session) come
+with every run. Line embellishments, per-section settings, curve-to-part rules and live MIDI are planned in
+[docs/roadmap.md](docs/roadmap.md).
 
 ## Pipeline
 
@@ -17,10 +21,27 @@ Superior Drummer, Percussion). Line embellishments, per-section settings and liv
 | 2 Structure | Sections and phrases from nine form models; repeats keep their shape | `gcl_structure.py` (GCL Version One v0.3) |
 | 3 Harmony | Chords from corpus-measured models (Billboard, Beatles, jazz); 0.5 settings reproduce measured behaviour | `harmonic_engine.py` |
 | 4 Parts | Pads, density plan, bass, lines, sequencers, density filter | `parts.py`, `orchestration.py`, `bass960.py`, `lines.py`, `seqcore.py` + `seq960.py` + `seqengines.py` + `seqdrift.py` (via `sequencers.py`), `counterpoint.py`, `drums.py`, `thinning.py` |
-| 5 Output | Score (LilyPond PDF), MIDI per part plus combined, resolved script | `notation.py`, `midi_export.py` |
+| 5 Output | Score (LilyPond PDF), MIDI per part plus combined (Live Arrange), Live Session clips per section, one-page sheet, resolved script | `notation.py`, `midi_export.py`, `live_export.py`, `piece_sheet.py` |
 
 A **piece script** (YAML) holds every setting. The web app builds the script from menus; the command line runs one directly.
 Each run writes `<stem>_resolved.yaml` with every default filled in, so any result can be rebuilt exactly.
+
+### Prompt to piece
+
+Claude writes stages 1 to 3 (song, curves, structure, chords) in conversation from a short brief and saves a piece
+script to `Pieces/`; the program realises it as parts. Scripts that write their own stages use `structure.model:
+explicit`, `curve.curve: explicit` (sound and activity levels by section) and `harmony.style: chart`. See
+[docs/piece-script-v0.1.md](docs/piece-script-v0.1.md) and the example `pieces/examples/td_d_dorian_slow_evolution.yaml`.
+The procedure, style sheets and verdict log are kept in Dropbox (`Music_Vault/Composition/Generative Composition`).
+
+One command from a script: `cd engine && python3 piece.py ../pieces/examples/td_d_dorian_slow_evolution.yaml --all`
+(parts, sheet, MIDI zip and Live Session zip). In the app, Generate writes the same set.
+
+### Ableton Live
+
+- **Arrange:** `<stem>_midi.zip`, one whole-song MIDI file per part, all from bar 1.
+- **Session:** `<stem>_live.zip`, one clip per part per section (one scene per section), scene files, a launch sheet and a
+  manifest. Drag each `parts/` folder onto its track, set Follow Action to Next, name the scenes from the launch sheet.
 
 ## Use on a Mac (MacBook and Mac Studio)
 

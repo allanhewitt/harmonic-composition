@@ -11,3 +11,7 @@ night_transit/
 *_score.ly
 *_resolved.yaml
 .DS_Store
+*_live/
+*_live.zip
+*_midi.zip
+*_sheet.html

@@ -213,12 +213,33 @@ def test_off_by_default_and_script_switch(tmp_path):
     assert (tmp_path / 'td_live.zip').exists()
 
 
-def test_empty_clips_option(tmp_path):
+def test_silent_parts_get_empty_clips_by_default(tmp_path):
     c = P.load(SCRIPT)
-    c['live'].update(enabled=True, empty_clips=True)
+    c['live']['enabled'] = True
     P.render(c, tmp_path, 'td', score=False, midi=False)
     man = json.load(open(tmp_path / 'td_live' / 'td_live_manifest.json'))
     assert all(len(sc['clips']) == len(man['parts']) for sc in man['scenes'])
+    empty = [cl for sc in man['scenes'] for cl in sc['clips'] if not ons(read(tmp_path / 'td_live' / cl)[1])]
+    assert empty                                              # the trial piece has a part that is silent somewhere
+    tr = read(tmp_path / 'td_live' / empty[0])
+    assert max(e[0] for e in tr[1]) == tr[0][-1][0] > 0       # still exactly one section long
+
+
+def test_launch_sheet_counts_clips_with_notes(tmp_path):
+    c = P.load(SCRIPT)
+    c['live']['enabled'] = True
+    P.render(c, tmp_path, 'td', score=False, midi=False)
+    man = json.load(open(tmp_path / 'td_live' / 'td_live_manifest.json'))
+    assert any(sc['sounding'] < len(sc['clips']) for sc in man['scenes'])
+    assert '| With notes |' in (tmp_path / 'td_live' / 'td_launch_sheet.md').read_text()
+
+
+def test_empty_clips_can_be_switched_off(tmp_path):
+    c = P.load(SCRIPT)
+    c['live'].update(enabled=True, empty_clips=False)
+    P.render(c, tmp_path, 'td', score=False, midi=False)
+    man = json.load(open(tmp_path / 'td_live' / 'td_live_manifest.json'))
+    assert any(len(sc['clips']) < len(man['parts']) for sc in man['scenes'])
 
 
 def test_unknown_live_setting_policy_is_reported(tmp_path):

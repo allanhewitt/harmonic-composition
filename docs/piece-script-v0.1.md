@@ -180,14 +180,30 @@ live:
   trim_gap_ticks: 30        # trim: end this many ticks before the bar line
   anchor: true              # centred pitch wheel on each clip's last tick, so the clip is exactly one section long
   conductor: true           # tempo, meter and the section's key travel with every clip
-  empty_clips: false        # also write a file for a part that is silent in a section
+  empty_clips: true         # a part that is silent in a section gets an empty clip, so every part folder has one file
+                            # per section; false leaves that slot without a file
   scene_files: true         # scenes/NN Section.mid: every part of one section in one file
 ```
 
 Written to `<stem>_live/` and zipped as `<stem>_live.zip` (relative paths): `parts/NN Part name/SS Section.mid`
 (one clip per part per section, from tick 0), `scenes/SS Section.mid`, `<stem>_launch_sheet.md` and
-`<stem>_live_manifest.json` (every boundary note: part, join, bar, pitch, action, remainder). A silent part has no file
-for that section, which leaves an empty slot in Live. The Arrange files and everything else are unchanged.
+`<stem>_live_manifest.json` (every boundary note: part, join, bar, pitch, action, remainder). A silent part gets an empty clip
+(one file per section in every part folder). The Arrange files and everything else are unchanged.
+
+## Known limits (30 November 2026)
+
+Seen while writing pieces by hand; none has been fixed yet.
+
+- **Sections:** each curve span needs its own section, and a section must fit the phrase settings (4 to 8 bars by
+  default). Chords can be any whole number of bars, so a 5-bar chord is fine inside a section but a 2-bar section is not.
+- **Chord qualities:** `""`, `m`, `dim`, `add9`, `maj7`, `6`, `maj9`, `sus2`, `sus4`, `7`, `m7`, `madd9`, `m9`, `m6`, `m7b5`.
+  Write flats as `b` (`Bb`), `Cm(add9)` as `Cmadd9`, and lengths as `Cm:8`. There is no `5` (power chord) and no rest or silence.
+- **Slash bass:** `Bb/C` puts C in the bass part, but the bass also plays other chord tones, so it is not a strict pedal.
+- **Open chords:** `sus2` and `sus4` can make the scale reading fall to the major mode (C minor with `Csus2` and
+  `Gsus4/C` read as C major from that point, and the bass plays B natural). Use with care until this is investigated.
+- **Curves:** the density plan moves one level per phrase, so sudden drops show slowly; 0 does not guarantee silence;
+  the constant pad is exempt. Use a low `orchestration.randomness` (0.1) for written curves.
+- **Seq Drift** sounds only over chords of `min_chord_bars` (4 by default) or longer.
 
 ## Reserved for v0.2
 

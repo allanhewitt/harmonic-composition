@@ -25,6 +25,37 @@ the chord's length), a bass pedal lag, a wandering pace, and rests over chords s
 engine's slowest chord is four bars, so the eight-bar case from the browser notes is not reachable yet. `seqcore.realise`
 gained two optional step keys (`chord_t`, `reg`) for it.
 
+**Done (28 to 30 November 2026), prompt to piece:**
+- **Explicit curves** (`curve.curve: explicit`): sound and activity levels written by section, with a glide into each
+  section; order, similarity, energy and balance derive from them. The density plan can follow them
+  (`orchestration.contour: curve` or `curve_split`).
+- **Chart harmony** (`harmony.style: chart`) and explicit structure, so a script can write stages 1 to 3 itself.
+- **One-page sheet** (`piece_sheet.py`) and a **script-first app** (written stages count as accepted; Sheet tab).
+- **One command** (`piece.py script.yaml --all`).
+- **Ableton Live export** (`live_export.py`): Arrange (whole-song files) and Session (clips per section) with carry, cut
+  and trim policies at section boundaries; empty clips keep every part folder at one file per section. Trialled in Live 12
+  on 30 November: Follow Action per row follows the arrangement.
+
+**Next, in agreed order:**
+1. **Curves to parts:** the density plan follows the written curve exactly, per-part thresholds so a pad can rest,
+   Drift-style arrival for pads and bass so parts cross to a new chord one at a time.
+2. **Round trip:** from the app back to a script version.
+3. **Album overview page** for a session of about ten pieces; a skill holding the prompt-to-piece procedure.
+4. **Spec note to carry:** sound and activity are independent dials (the same density can come from different
+   combinations); record this when the specification for this part is finalised.
+
+**Known limits found in use (30 November 2026):**
+- The density plan moves one level per phrase toward its target, so a sudden drop in a written curve shows slowly; a
+  curve value of 0 does not guarantee silence; the constant pad is exempt.
+- Sections must fit the phrase settings (4 to 8 bars by default), so a 2-bar section is impossible and each curve span
+  needs its own section. Chords may be any whole number of bars.
+- The chart has no rest or silence, no `5` (power chord) quality, and no strict bass pedal: a slash chord puts its bass
+  note in the bass part, but the bass also plays other chord tones.
+- Open chords (`sus2`, `sus4`) can make the scale reading fall to the major mode (seen in C minor with `Csus2` and
+  `Gsus4/C`, which read as C major and put B natural in the bass). Not yet investigated.
+- Seq Drift sounds only over chords of `min_chord_bars` (4 by default) or longer. Open questions: whether `xN` should
+  repeat a group of chords; Bdim openings in minor keys in song style (observed, not investigated).
+
 **Decided:** the TR-808 becomes a separate **drum family** (with the Groove drummer), not one of the sequencers.
 Sequencers are aimed at soft synths (Diva, Repro-1, Repro-5 and others); the Model D bass stays its own family.
 
