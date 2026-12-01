@@ -36,8 +36,19 @@ gained two optional step keys (`chord_t`, `reg`) for it.
   and trim policies at section boundaries; empty clips keep every part folder at one file per section. Trialled in Live 12
   on 30 November: Follow Action per row follows the arrangement.
 
+**Done (1 December 2026):** the **MIDI audit** (`audit.py`, `midi_read.py`, `docs/audit-v0.1.md`): reads the exported
+MIDI, measures sustained notes and onsets per bar against the piece's own range, and compares them with the curves and
+the density plan. It reports residuals, correlation, section pairs in the wrong order (with the stage where the order was
+lost) and a response table of which families follow which curve. `piece.build` gained an optional `curves` override.
+
 **Next, in agreed order:**
-1. **Curves to parts:** the density plan follows the written curve exactly, per-part thresholds so a pad can rest,
+1. **Curves to parts** (the audit now measures it): the density plan follows the written curve exactly, per-part thresholds so
+   a pad can rest, Drift-style arrival for pads and bass so parts cross to a new chord one at a time.
+   The first audit readings point at two causes of misses: the one-level-per-phrase walk of the plan, and Seq Drift not
+   thinning with the activity level.
+1b. **Bounded refinement loop in code:** try a few seeds and settings, keep the candidate that the audit scores best, report
+   the history. Later, once the audit's numbers have been checked against listening.
+ the density plan follows the written curve exactly, per-part thresholds so a pad can rest,
    Drift-style arrival for pads and bass so parts cross to a new chord one at a time.
 2. **Round trip:** from the app back to a script version.
 3. **Album overview page** for a session of about ten pieces; a skill holding the prompt-to-piece procedure.
