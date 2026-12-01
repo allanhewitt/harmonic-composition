@@ -176,6 +176,9 @@ output:         # command line only; the web app manages its own folders
   stem: null
   score: true
   midi: true
+  program_change: false   # Arrange files: true writes the part's program number at tick 0 (a patch change on import)
+  expression: false       # Arrange files: true writes CC11 = 127 at tick 0 (in Logic this also starts a late part at bar 1)
+  anchor: true            # a centred pitch wheel at the last tick, so every part is as long as the song
 ```
 
 ## Participation (`participation`)
@@ -225,7 +228,7 @@ live:
   trim_gap_ticks: 30        # trim: end this many ticks before the bar line
   program_change: false     # false: no program change at the start of each clip (it would switch a hardware synth's
                             # patch every time a clip launches); true writes the part's program number as before
-  expression: true          # CC11 = 127 at the start of each clip; false leaves it out
+  expression: false         # true writes CC11 = 127 at the start of each clip
   anchor: true              # centred pitch wheel on each clip's last tick, so the clip is exactly one section long
   conductor: true           # tempo, meter and the section's key travel with every clip
   empty_clips: true         # a part that is silent in a section gets an empty clip, so every part folder has one file
