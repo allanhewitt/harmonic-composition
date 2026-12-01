@@ -64,6 +64,8 @@ def seq_fields(eid, specific, help=''):
             + [num(f'{p}.low', 'Lowest note (MIDI)', 12, 115), num(f'{p}.high', 'Highest note (MIDI)', 12, 120),
                sel(f'{p}.profile', 'Instrument', [('mono_synth', 'Mono synth (Diva, Repro-1…)'), ('poly_synth', 'Poly synth (Repro-5…)'),
                                                   ('mono_hw_novel', 'Mono synth, no velocity')]),
+               sel(f'{p}.min_note', 'Shortest note', [('auto', 'Semiquaver (default)'), ('4', 'Crotchet'), ('8', 'Quaver'), ('16', 'Semiquaver, strict'), ('32', '32nd note')],
+                   help='No two notes start closer than this; Seq Metropolix fits its ratchets to it.'),
                num(f'{p}.channel', 'MIDI channel (0-15; 9 is drums)', 0, 15),
                num(f'density.parts.{eid}', 'Keep (%), overrides the density filter', 0, 100),
                txt(f'{p}.seed', 'Seed')])

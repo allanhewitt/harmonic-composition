@@ -226,7 +226,7 @@ class Metropolix:
                     elif g == 'single':
                         steps.append(dict(t=t, dur=int(S16 * 0.6), value=st['v'], step=k))
                     elif g.startswith('ratchet'):
-                        r = int(g[-1])
+                        r = max(1, min(int(g[-1]), length // S.min_ticks(cfg)))      # ratchets no faster than min_note
                         for q in range(r):
                             steps.append(dict(t=t + q * length // r, dur=max(20, length // r - 15), value=st['v'],
                                               accent=q == 0, step=k))
