@@ -41,15 +41,18 @@ MIDI, measures sustained notes and onsets per bar against the piece's own range,
 the density plan. It reports residuals, correlation, section pairs in the wrong order (with the stage where the order was
 lost) and a response table of which families follow which curve. `piece.build` gained an optional `curves` override.
 
+**Done (1 December 2026), participation** (`participation.py`, script section `participation`, off by default): parts enter
+and leave as the sound or activity curve crosses a threshold, by explicit rules per part, kind or id, or spread automatically.
+Chosen after listening to an 8-track prototype: sequencers that sounded in every bar did not contribute to the energy
+curve, and letting them rest did. The audit gained a presence table and its reference builds respect participation.
+
 **Next, in agreed order:**
-1. **Curves to parts** (the audit now measures it): the density plan follows the written curve exactly, per-part thresholds so
-   a pad can rest, Drift-style arrival for pads and bass so parts cross to a new chord one at a time.
-   The first audit readings point at two causes of misses: the one-level-per-phrase walk of the plan, and Seq Drift not
-   thinning with the activity level.
+1. **Curves to parts, the rest** (the audit measures it): the density plan follows the written curve exactly (continuous
+   per-bar targets instead of five levels, and no one-level-per-phrase lag at section starts), pad voices spread across the
+   sound curve, Seq Drift thinning with the activity level, Drift-style arrival for pads and bass so parts cross to a new
+   chord one at a time. Participation (done) covers whether a part plays; this covers how much.
 1b. **Bounded refinement loop in code:** try a few seeds and settings, keep the candidate that the audit scores best, report
    the history. Later, once the audit's numbers have been checked against listening.
- the density plan follows the written curve exactly, per-part thresholds so a pad can rest,
-   Drift-style arrival for pads and bass so parts cross to a new chord one at a time.
 2. **Round trip:** from the app back to a script version.
 3. **Album overview page** for a session of about ten pieces; a skill holding the prompt-to-piece procedure.
 4. **Spec note to carry:** sound and activity are independent dials (the same density can come from different

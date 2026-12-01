@@ -37,6 +37,9 @@ that range, and that is shown rather than clamped.
 
 `--s-ref` and `--a-ref` give a fixed scale instead (the value that reads as 1, with 0 as 0).
 
+The reference builds run with the script's participation rules, so the floor of the scale is the piece with its parts resting
+and the ceiling the piece with every part in.
+
 The four reference builds also give the **response table**: how far each family's sustained notes and onsets move when the
 sound curve goes from 0 to 1 and when the activity curve does. A family that does not move does not follow that curve.
 
@@ -51,6 +54,8 @@ sound curve goes from 0 to 1 and when the activity curve does. A family that doe
 - **Ordering:** pairs of sections whose targets differ by at least `margin` (0.1) but whose measurements are the other way
   round, each marked with the stage where the order was lost (`plan` or `parts`).
 - **Families:** how each family's section means correlate with the sound and with the activity curve.
+- **Presence:** for each part, the share of the bars in which it sounds, by section, and its number of silent bars. A part
+  with no silent bars is always in. With `participation` on, this is where to see parts entering and leaving.
 - **Per bar** (CSV or JSON): all of the above at bar level.
 
 ## What it does not say

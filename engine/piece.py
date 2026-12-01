@@ -23,6 +23,7 @@ Sections of the script (all optional except piece):
   lines          tenor / alto / descant settings and seed; enabled: false to leave them out
   sequencers     one entry per sequencer engine (m960, ...), each on by default; enabled: false to leave it out
   density        keep (0-100), mode (even/flatten/contrast), per-part keep, randomness, seed
+  participation  enabled, mode, curve, parts, order, start, end: parts enter and leave as a curve crosses a threshold
   live           enabled, boundary, per_part, ... (Ableton Live Session clips, one per part per section)
   output         folder, stem, score, midi
 """
@@ -42,10 +43,11 @@ import drums as DR
 import notation as N
 import midi_export as MX
 import live_export as LV
+import participation as PA
 
 VERSION = '0.0.1'
 SECTIONS = ('piece', 'stages', 'structure', 'curve', 'harmony', 'pads', 'orchestration', 'bass', 'lines', 'sequencers', 'rhythm', 'drums', 'density',
-            'live', 'output')
+            'participation', 'live', 'output')
 
 
 def defaults():
@@ -63,6 +65,7 @@ def defaults():
         rhythm=CP.defaults(),
         drums=DR.defaults(),
         density=copy.deepcopy(T.DEFAULTS),
+        participation=copy.deepcopy(PA.DEFAULTS),
         live=copy.deepcopy(LV.DEFAULTS),
         output=dict(folder='piece_output', stem=None, score=True, midi=True))
 
@@ -152,6 +155,9 @@ def build(cfg, curves=None):
     lines_first = [p for p in extra if p['kind'] == 'line'][::-1]
     doc = dict(doc, parts=voices + seqs + lines_first + doc['parts'] + [p for p in extra if p['kind'] == 'bass'] + kit)
     doc = T.apply(doc, result, cfg['density'], constant=cfg['orchestration'].get('constant', 'pad2'))
+    if (cfg.get('participation') or {}).get('enabled'):          # parts rest where their curve is below their threshold
+        used = curves if curves is not None else ((ctx.get('curve') or {}).get('plan') or {}).get('curves')
+        doc = PA.apply(doc, result, cfg['participation'], used, constant=cfg['orchestration'].get('constant', 'pad2'))
     return ctx, result, doc, plan
 
 
