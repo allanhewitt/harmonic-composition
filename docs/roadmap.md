@@ -46,6 +46,9 @@ and leave as the sound or activity curve crosses a threshold, by explicit rules 
 Chosen after listening to an 8-track prototype: sequencers that sounded in every bar did not contribute to the energy
 curve, and letting them rest did. The audit gained a presence table and its reference builds respect participation.
 
+**Done (1 December 2026), shortest note:** sequencers keep note starts at least a semiquaver apart by default (`min_note`).
+Only Seq Metropolix's ratchets went below it; they are now fitted to the limit.
+
 **Next, in agreed order:**
 1. **Curves to parts, the rest** (the audit measures it): the density plan follows the written curve exactly (continuous
    per-bar targets instead of five levels, and no one-level-per-phrase lag at section starts), pad voices spread across the

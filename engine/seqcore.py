@@ -42,7 +42,7 @@ PROFILES = {
     'mono_hw_novel': dict(mono=True, velocity=False, slide_overlap=40),   # hardware mono synth without velocity
 }
 COMMON_DEFAULTS = dict(enabled=True, follow='chords', harmonic='adapted', value_space='chord', low=60, high=84, anchor=64,
-                       profile='mono_synth', velocity=84, accent=16, grid='16', reset='section', mutation=0.25, seed=1)
+                       profile='mono_synth', velocity=84, accent=16, grid='16', min_note='auto', reset='section', mutation=0.25, seed=1)
 FOLLOW = {'chords': 'adapted', 'static': 'independent'}
 # Share of a machine's steps that sound at each shared density level (machines with their own density rule differ).
 DENSITY = {1: 0.4, 2: 0.55, 3: 0.7, 4: 0.85, 5: 1.0}
@@ -75,6 +75,14 @@ def mask_steps(ctx, steps, priority):
     return out
 
 
+def min_ticks(cfg):
+    """The shortest gap between two note starts, in ticks. `min_note: auto` (the default) is a semiquaver, or the machine's
+    own step `grid` where that is finer (a 32nd-note grid is a request for 32nd notes). A named value is strict."""
+    if str(cfg['min_note']) == 'auto':
+        return min(GRIDS['16'], GRIDS[str(cfg['grid'])])
+    return GRIDS[str(cfg['min_note'])]
+
+
 def check_common(cfg, name):
     resolve(cfg)
     if cfg['harmonic'] not in MODES:
@@ -83,6 +91,8 @@ def check_common(cfg, name):
         raise ValueError(f"{name}: value space must be 'chord' or 'scale'.")
     if str(cfg['grid']) not in GRIDS:
         raise ValueError(f"{name}: step must be one of {', '.join(GRIDS)} (quarter, eighth, sixteenth, 32nd notes).")
+    if str(cfg['min_note']) not in GRIDS and str(cfg['min_note']) != 'auto':
+        raise ValueError(f"{name}: min_note must be auto or one of {', '.join(GRIDS)} (quarter, eighth, sixteenth, 32nd notes).")
     if cfg['reset'] not in ('section', 'phrase', 'never'):
         raise ValueError(f"{name}: reset must be section, phrase or never.")
     if cfg['profile'] not in PROFILES:
@@ -208,10 +218,13 @@ def realise(ctx, cfg, part_id, name, steps, extra=None):
       reg      (low, high, anchor) for this step in place of the part's register (Seq Drift's lanes)
     Monophonic profiles never overlap except a short overlap into the next note after a slide."""
     prof = PROFILES[cfg['profile']]
-    notes = []
+    notes, gap, last = [], min_ticks(cfg), None
     for s in sorted(steps, key=lambda s: s['t']):
         if s['t'] >= ctx.end or s['dur'] <= 0:
             continue
+        if last is not None and 0 < s['t'] - last < gap:                       # no two note starts closer than min_note
+            continue
+        last = s['t']
         cs = s.get('chord_start', s['t'] in set(ctx.starts))
         pcfg = dict(cfg, low=s['reg'][0], high=s['reg'][1], anchor=s['reg'][2]) if s.get('reg') else cfg
         p = value_to_pitch(ctx, pcfg, s.get('chord_t', s['t']), s['value'], cs)

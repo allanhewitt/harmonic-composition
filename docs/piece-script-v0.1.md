@@ -108,6 +108,7 @@ sequencers:     # one instance of each machine, each on unless enabled: false. E
     high: 84
     profile: mono_synth     # mono_synth, poly_synth, mono_hw_novel (no velocity)
     channel: 6              # 0-based; 9 (MIDI channel 10) is kept for drums
+    min_note: auto          # shortest gap between note starts: auto (a semiquaver), '4', '8', '16', '32'
     seed: 1
     # script-only: harmonic, value_space, grid, rows {a, b, c}, skip_rate, stop_rate, time_rate, reset, mutation,
     # section_variants, anchor, velocity, accent, program
@@ -250,6 +251,11 @@ Seen while writing pieces by hand; none has been fixed yet.
   `Gsus4/C` read as C major from that point, and the bass plays B natural). Use with care until this is investigated.
 - **Curves:** the density plan moves one level per phrase, so sudden drops show slowly; 0 does not guarantee silence;
   the constant pad is exempt. Use a low `orchestration.randomness` (0.1) for written curves.
+- **Shortest note:** every sequencer keeps its note starts at least a semiquaver apart (`min_note: auto`). Seq Metropolix fits
+  its ratchets to it (a triplet ratchet over two pulses becomes two notes), and any other step that would start closer than
+  the limit to the one before it is dropped. A sequencer whose own `grid` is finer ('32') keeps that pulse under `auto`; a
+  named `min_note` is strict. This limits the gap between starts, not how long a note sounds (gated notes are shorter than
+  their step).
 - **Seq Drift** sounds only over chords of `min_chord_bars` (4 by default) or longer.
 
 ## Reserved for v0.2

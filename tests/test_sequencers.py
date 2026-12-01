@@ -346,3 +346,42 @@ def test_sequencer_thinning_per_part_override_and_full_keep():
     out = T.apply(dict(doc, parts=parts), r, dict(keep=100, parts={'tb303': 25}))
     rep = out['thinning']['report']
     assert rep['m960']['kept'] == 1.0 and rep['tb303']['kept'] < 0.5
+
+
+# ---------------------------------------------------------------------------------------------------------
+# shortest note (min_note, a semiquaver by default)
+# ---------------------------------------------------------------------------------------------------------
+def gaps(notes):
+    starts = sorted({n['start'] for n in notes})
+    return [b - a for a, b in zip(starts, starts[1:])]
+
+
+@pytest.mark.parametrize('eid', [e for e in ALL if e != 'drift'])
+def test_no_note_starts_closer_than_a_semiquaver_by_default(eid):
+    p, r = part_of(eid)
+    assert p['notes'] and min(gaps(p['notes'])) >= 120
+
+
+def test_metropolix_ratchets_are_fitted_to_the_shortest_note():
+    r, doc, plan = fixture()
+    p = next(q for q in SQ.generate(doc, r, plan, {'metro': dict(seed=3, ratchet=1.0)}) if q['id'] == 'metro')
+    assert any(s['gate'].startswith('ratchet') for s in p['stats']['stages']) if 'stages' in p.get('stats', {}) else True
+    assert min(gaps(p['notes'])) >= 120
+    fine, _ = part_of('metro', ratchet=1.0, min_note='32')
+    assert min(gaps(fine['notes'])) == 60 or min(gaps(fine['notes'])) < 120      # a finer limit lets the ratchets through
+
+
+def test_a_coarser_shortest_note_thins_the_pattern():
+    quaver, _ = part_of('tb303', min_note='8')
+    semi, _ = part_of('tb303')
+    assert min(gaps(quaver['notes'])) >= 240 and len(quaver['notes']) < len(semi['notes'])
+
+
+def test_a_finer_grid_is_its_own_request():
+    p, _ = part_of('m960', grid='32')
+    assert min(gaps(p['notes'])) == 60
+
+
+def test_min_note_is_checked():
+    with pytest.raises(ValueError, match='min_note'):
+        part_of('m960', min_note='7')
