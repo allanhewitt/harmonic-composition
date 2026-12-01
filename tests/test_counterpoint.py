@@ -30,8 +30,16 @@ def test_off_by_default(built):
     assert CP.generate(doc, r, plan, {}) == []
 
 
-def test_four_monophonic_voices_in_register(built):
-    parts = gen(built)
+def test_three_voices_by_default_and_up_to_four(built):
+    assert [p['id'] for p in gen(built)] == ['rv1', 'rv2', 'rv3']
+    assert [p['id'] for p in gen(built, voices=4)] == ['rv1', 'rv2', 'rv3', 'rv4']
+    assert [p['id'] for p in gen(built, voices=1)] == ['rv1']
+    with pytest.raises(ValueError, match='voices'):
+        gen(built, voices=5)
+
+
+def test_monophonic_voices_in_register(built):
+    parts = gen(built, voices=4)
     assert [p['id'] for p in parts] == ['rv1', 'rv2', 'rv3', 'rv4'] and all(p['kind'] == 'voice' for p in parts)
     for p in parts:
         s = p['settings']
@@ -81,7 +89,7 @@ def test_returning_sections_reuse_rhythm(built):
 
 def test_no_crossing_below_the_voice_above(built):
     for eng in ('markov', 'step'):
-        parts = gen(built, **{k: dict(engine=eng) for k in V})
+        parts = gen(built, voices=4, **{k: dict(engine=eng) for k in V})
         for v in range(1, 4):
             for n in parts[v]['notes']:
                 assert all(n['pitch'] < q['pitch'] for q in sounding_above(parts, v, n['start']))

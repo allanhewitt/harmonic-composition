@@ -229,6 +229,7 @@ def schema():
         dict(id='rhythm', label='Rhythmic counterpoint', help='Four voices composed rhythm first, then given pitch. '
              'Evolves independently of the other families.', fields=[
             flag('rhythm.enabled', 'Include'),
+            sel('rhythm.voices', 'Voices', [(1, '1'), (2, '2'), (3, '3'), (4, '4')], help='How many voice parts to write (voices 1 to 3 by default).'),
             sel('rhythm.follow', 'Harmony', [('chords', 'Follow the chords'), ('static', 'Static (home key)')]),
             sel('rhythm.grid', 'Onsets on', [('4', 'Crotchets'), ('8', 'Quavers'), ('16', 'Semiquavers')]),
             sel('rhythm.shortest', 'Shortest note', [('4', 'Crotchet'), ('8', 'Quaver'), ('16', 'Semiquaver')]),

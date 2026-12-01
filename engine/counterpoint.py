@@ -1,4 +1,4 @@
-"""Rhythmic counterpoint family: four monophonic voices, composed rhythm first and given pitch afterwards.
+"""Rhythmic counterpoint family: up to four monophonic voices (three by default, `voices`), composed rhythm first and given pitch afterwards.
 
 Design: Music_Vault docs 03 (rhythmic counterpoint), 04 (pitch assignment) and 06 (decisions), and
 docs/rhythm-family-v0.1.md. The family evolves independently of the other families: it reads the piece's
@@ -41,6 +41,11 @@ STATES = [-4, -3, -2, -1, 0, 1, 2, 3, 4]
 VOICE_KEYS = ('v1', 'v2', 'v3', 'v4')
 
 
+def active(cfg):
+    """The voice keys in use: the first `voices` of v1 to v4 (three by default)."""
+    return VOICE_KEYS[:int(cfg['voices'])]
+
+
 def voice(name, density, dchange, part, pchange, low, high, channel, program):
     return dict(name=name, density=density, density_change=dchange, participation=part, participation_change=pchange,
                 engine='markov', table='smooth', adherence=0.4, pattern=[0, 2, 1, 2, 0, 3, 1, 2],
@@ -48,7 +53,7 @@ def voice(name, density, dchange, part, pchange, low, high, channel, program):
 
 
 DEFAULTS = dict(
-    enabled=False, follow='chords', grid='8', shortest='16', conventionality=50, interdependence=65,
+    enabled=False, voices=3, follow='chords', grid='8', shortest='16', conventionality=50, interdependence=65,
     evolution='coordinated', window=8, cycle=64, repetition=70, seed=1,
     v1=voice('Voice 1', 45, 40, 85, 50, 67, 84, 0, 73),
     v2=voice('Voice 2', 25, 30, 75, 40, 60, 76, 1, 69),
@@ -110,6 +115,8 @@ def resolve(settings):
             cfg[k] = dict(cfg[k], **(v or {}))
         else:
             cfg[k] = v
+    if int(cfg['voices']) not in (1, 2, 3, 4):
+        raise ValueError('Rhythm family: voices must be 1, 2, 3 or 4.')
     if cfg['follow'] not in ('chords', 'static'):
         raise ValueError("Rhythm family: follow must be 'chords' or 'static'.")
     if str(cfg['grid']) not in GRIDS or str(cfg['shortest']) not in GRIDS:
@@ -178,7 +185,7 @@ def phrases(result, bar):
 
 
 def shapes(cfg, nwin, rng):
-    nv = len(VOICE_KEYS)
+    nv = len(active(cfg))
     strict = float(cfg['interdependence']) / 100
     out = []
     for v in range(nv):
@@ -256,7 +263,7 @@ def rhythm(doc, result, cfg):
     win = int(cfg['window']) * clock.bar
     nwin = max(1, -(-doc['end_tick'] // win))
     sh = shapes(cfg, nwin, rng)
-    voices = [cfg[k] for k in VOICE_KEYS]
+    voices = [cfg[k] for k in active(cfg)]
     out = [[] for _ in voices]
     motif, warnings, targets = {}, [[] for _ in voices], [[] for _ in voices]
     phs = phrases(result, clock.bar)
@@ -328,7 +335,7 @@ def markov_voice(ctx, cfg, v, vc, notes, placed, rng, clock):
     adh = float(vc['adherence'])
     rep = float(cfg['repetition']) / 100
     inter = float(cfg['interdependence']) / 100
-    lowest = v == len(VOICE_KEYS) - 1
+    lowest = v == len(active(cfg)) - 1
     tonic = H.parse_key(ctx.home_key)[0] % 12
     centre = (lo + hi) // 2
     memory = {}
@@ -447,7 +454,7 @@ def generate(doc, result, plan, settings=None):
     rhythms, warnings, targets, clock = rhythm(doc, result, cfg)
     rng = random.Random(f"pitch-{cfg['seed']}")
     parts = []
-    for v, key in enumerate(VOICE_KEYS):
+    for v, key in enumerate(active(cfg)):
         vc = cfg[key]
         notes = rhythms[v]
         if vc['engine'] == 'markov':
