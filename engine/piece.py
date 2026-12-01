@@ -25,7 +25,7 @@ Sections of the script (all optional except piece):
   density        keep (0-100), mode (even/flatten/contrast), per-part keep, randomness, seed
   participation  enabled, mode, curve, parts, order, start, end: parts enter and leave as a curve crosses a threshold
   live           enabled, boundary, per_part, ... (Ableton Live Session clips, one per part per section)
-  output         folder, stem, score, midi
+  output         folder, stem, score, midi, program_change, expression, anchor (events in the Arrange files)
 """
 import copy, json, sys
 from pathlib import Path
@@ -67,7 +67,7 @@ def defaults():
         density=copy.deepcopy(T.DEFAULTS),
         participation=copy.deepcopy(PA.DEFAULTS),
         live=copy.deepcopy(LV.DEFAULTS),
-        output=dict(folder='piece_output', stem=None, score=True, midi=True))
+        output=dict(folder='piece_output', stem=None, score=True, midi=True, program_change=False, expression=False, anchor=True))
 
 
 def merge(base, over):
@@ -174,7 +174,9 @@ def render(cfg, folder, stem, score=True, midi=True, sheet=False, live=None):
     if score:
         written += N.write_score(result, doc, folder, stem, title=str(pc['title']), subtitle=sub)
     if midi:
-        written += MX.write(result, doc, folder / f'{stem}_midi', stem, title=str(pc['title']))
+        oc = cfg['output']
+        written += MX.write(result, doc, folder / f'{stem}_midi', stem, title=str(pc['title']), program=bool(oc.get('program_change', False)),
+                            expression=bool(oc.get('expression', False)), anchor=bool(oc.get('anchor', True)))
     lv = LV.check(cfg.get('live'))
     if live is not None:                         # the caller can switch the Session export on or off for this run
         lv['enabled'] = bool(live)

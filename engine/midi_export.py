@@ -4,9 +4,10 @@ Conventions carried over from Experiments 30-32 (checked against their source):
   * Type 1 files at 480 ticks per quarter note, with a conductor track first: tempo (the piece's tempo counts
     the notated beat, e.g. the dotted crotchet in 6/8, converted to crotchets for MIDI), meter, key
     signatures and a marker at every section ("verse 1 | C major").
-  * One channel per part, with a track name and program change.
-  * CC11 = 127 at tick 0 and a centred pitch wheel at the final tick of every part, so a part that
-    starts late or ends early still lines up with bar 1 and the song's end when imported into Logic.
+  * One channel per part and a track name. A program change and CC11 = 127 at tick 0 are written only on request
+    (`output.program_change`, `output.expression`; both off by default, so a file carries no patch or expression
+    event to delete). A centred pitch wheel at the final tick of every part (`output.anchor`, on) keeps every part
+    the length of the song; with CC11 on as well, a part that starts late also lines up with bar 1 in Logic.
   * Note-offs come before note-ons on the same tick; same-pitch overlaps on a channel are refused.
 
 Outputs: one whole-song file per part, one combined multitrack file, and a JSON manifest.
@@ -117,7 +118,7 @@ def safe(name):
     return ''.join(c if c.isalnum() else '_' for c in name).strip('_') or 'part'
 
 
-def write(result, doc, folder, stem, title='Harmonic composition'):
+def write(result, doc, folder, stem, title='Harmonic composition', program=False, expression=False, anchor=True):
     """Write per-part MIDI, combined MIDI and a manifest into `folder`. Returns the list of paths."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -125,7 +126,7 @@ def write(result, doc, folder, stem, title='Harmonic composition'):
     if not doc['parts']:
         raise ValueError('No parts to write: switch on at least one part in step 4.')
     head = conductor(result, end, title)
-    tracks = {p['id']: part_track(p, end) for p in doc['parts']}
+    tracks = {p['id']: part_track(p, end, anchor=anchor, program=program, expression=expression) for p in doc['parts']}
     paths = []
     for i, p in enumerate(doc['parts'], 1):
         path = folder / f"{stem}_{i:02d}_{safe(p['name'])}.mid"

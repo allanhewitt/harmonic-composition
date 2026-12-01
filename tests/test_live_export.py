@@ -247,7 +247,7 @@ def test_session_clips_send_no_program_change_by_default(tmp_path):
         for clip in sc['clips']:
             assert 0xC0 not in _kinds(tmp_path / 'td_live' / clip)           # no patch change at a clip launch
         assert 0xC0 not in _kinds(tmp_path / 'td_live' / sc['scene_file'])
-    assert 0xC0 in _kinds(next((tmp_path / 'td_midi').glob('*_01_*.mid')))   # the Arrange files are unchanged
+    assert 0xC0 not in _kinds(next((tmp_path / 'td_midi').glob('*_01_*.mid')))   # nor do the Arrange files
 
 
 def test_program_change_and_expression_can_be_switched(tmp_path):
@@ -257,10 +257,33 @@ def test_program_change_and_expression_can_be_switched(tmp_path):
     man = json.load(open(tmp_path / 'td_live' / 'td_live_manifest.json'))
     clip = next(cl for sc in man['scenes'] for cl in sc['clips'] if 'Bass' in cl)
     assert 0xC0 in _kinds(tmp_path / 'td_live' / clip)
-    c['live'].update(program_change=False, expression=False)
+    c['live'].update(program_change=False, expression=False)   # also the defaults
     P.render(c, tmp_path, 'td2', score=False, midi=False)
     k = _kinds(tmp_path / 'td2_live' / clip)
     assert 0xC0 not in k and 0xB0 not in k
+
+
+def test_expression_is_opt_in_for_session_clips(tmp_path):
+    c = P.load(SCRIPT)
+    c['live'].update(enabled=True)
+    P.render(c, tmp_path, 'off', score=False, midi=False)
+    man = json.load(open(tmp_path / 'off_live' / 'off_live_manifest.json'))
+    clip = next(cl for sc in man['scenes'] for cl in sc['clips'] if 'Bass' in cl)
+    assert 0xB0 not in _kinds(tmp_path / 'off_live' / clip)
+    c['live'].update(expression=True)
+    P.render(c, tmp_path, 'on', score=False, midi=False)
+    assert 0xB0 in _kinds(tmp_path / 'on_live' / clip)
+
+
+def test_arrange_files_carry_no_patch_or_expression_unless_asked(tmp_path):
+    c = P.load(SCRIPT)
+    P.render(c, tmp_path, 'a', score=False, midi=True)
+    k = _kinds(next((tmp_path / 'a_midi').glob('*_01_*.mid')))
+    assert 0xC0 not in k and 0xB0 not in k and 0xE0 in k                       # the end anchor stays
+    c['output'].update(program_change=True, expression=True, anchor=False)
+    P.render(c, tmp_path, 'b', score=False, midi=True)
+    k = _kinds(next((tmp_path / 'b_midi').glob('*_01_*.mid')))
+    assert 0xC0 in k and 0xB0 in k and 0xE0 not in k
 
 
 def test_empty_clips_can_be_switched_off(tmp_path):

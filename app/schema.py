@@ -221,7 +221,7 @@ def schema():
             rng('live.carry_velocity', 'Carried note velocity (share of the original)'),
             num('live.trim_gap_ticks', 'Trim gap (ticks)', 0, 240),
             flag('live.program_change', 'Program change at the start of each clip', 'Off by default: a program change at every clip launch switches the patch on a hardware synth.'),
-            flag('live.expression', 'Expression (CC11) at the start of each clip'),
+            flag('live.expression', 'Expression (CC11) at the start of each clip', 'Off by default.'),
             flag('live.anchor', 'End anchor in each clip', 'A centred pitch wheel on the last tick keeps every clip exactly one section long.'),
             flag('live.conductor', 'Tempo, meter and key in each clip'),
             flag('live.empty_clips', 'Write empty clips for silent parts', 'On keeps every part folder at one file per section, so dragging a folder onto a track lines up.'),

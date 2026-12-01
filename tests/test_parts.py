@@ -155,6 +155,8 @@ def test_midi_export():
         with tempfile.TemporaryDirectory() as d:
             paths = MX.write(r, doc, d, 'x')
             assert len(paths) == len(doc['parts']) + 2
+            with_ev = MX.write(r, doc, d, 'y', program=True, expression=True)
+            assert any((0, 0xB, p['channel'], bytes([11, 127])) in parse_track(read_midi(with_ev[-2])[2][k + 1]) for k, p in enumerate(doc['parts']))
             fmt, ppq, tracks = read_midi(paths[-2])
             assert fmt == 1 and ppq == 480 and len(tracks) == 1 + len(doc['parts'])
             ends = []
@@ -166,7 +168,7 @@ def test_midi_export():
                     assert any(e[1:3] == ('meta', 0x51) for e in ev) and any(e[1:3] == ('meta', 0x06) for e in ev)
                     continue
                 p = doc['parts'][k - 1]
-                assert (0, 0xB, p['channel'], bytes([11, 127])) in ev
+                assert not any(e[1] in (0xB, 0xC) for e in ev)           # no expression or patch unless asked
                 assert (doc['end_tick'], 0xE, p['channel'], bytes([0, 0x40])) in ev
                 ons = [e for e in ev if e[1] == 0x9]
                 assert len(ons) == len(p['notes']) == len([e for e in ev if e[1] == 0x8])
