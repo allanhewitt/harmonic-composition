@@ -87,6 +87,9 @@ for voices over a drone or bass alone.
 
 ## Output
 
+`voices` sets how many parts are written: three by default (`rv1`-`rv3`), up to four. The first voices keep their
+settings whatever the count, and the lowest voice in use is the one that favours chord roots.
+
 Parts have kind `voice` (ids `rv1`-`rv4`), default channels 0, 1, 3 and 4 (shared with pads and lines in the combined
 file when those families are also on; per-part files are separate). Each part also carries `targets` (phrase start,
 density and participation targets) and `warnings` (infeasible phrases). The density filter does not thin the voices:

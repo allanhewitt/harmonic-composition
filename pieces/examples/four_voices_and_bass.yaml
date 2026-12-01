@@ -37,6 +37,7 @@ sequencers:
 
 rhythm:
   enabled: true
+  voices: 4               # three by default; this piece uses all four
   follow: chords          # chords, or static (stay in the home key)
   grid: '8'               # onsets on quavers
   shortest: '16'

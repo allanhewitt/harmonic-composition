@@ -129,8 +129,9 @@ sequencers:     # one instance of each machine, each on unless enabled: false. E
     # move per loop), drift true (wandering pace: still stretches, then movement), low/high/anchor, velocity, accent.
     # Follows the chords by definition: follow: static or another harmonic mode is refused. Channel 15 (shared with Nodal).
   # every machine also takes enabled, follow, low, high, profile, channel and seed (channels 6-8, 10-15 by default)
-rhythm:         # rhythmic counterpoint family: four voices, rhythm first then pitch (off by default)
+rhythm:         # rhythmic counterpoint family: voices composed rhythm first then pitch (off by default)
   enabled: false
+  voices: 3               # how many voice parts to write, 1 to 4 (v1 to v4 below)
   follow: chords          # chords, or static (home key)
   grid: '8'               # onset spacing: '4', '8', '16'
   shortest: '16'          # shortest note
