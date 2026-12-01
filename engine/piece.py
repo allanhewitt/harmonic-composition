@@ -92,10 +92,15 @@ def stage_variants(cfg):
     return int(st.get('structure_variant', 0)), int(st.get('harmony_variant', 0))
 
 
-def orchestration_settings(cfg, ctx):
-    """The density plan settings, with the overall curves added when the contour follows them."""
+def orchestration_settings(cfg, ctx, curves=None):
+    """The density plan settings, with the overall curves added when the contour follows them.
+
+    `curves` (per-bar lists under sound, activity and energy) replaces the script's curves for the density plan only,
+    with the sound/activity split contour: the audit uses it to build reference versions of a piece."""
     orch = dict(cfg['orchestration'])
-    if orch.get('contour') in ('curve', 'curve_split'):
+    if curves is not None:
+        orch['contour'], orch['curves'] = 'curve_split', curves
+    elif orch.get('contour') in ('curve', 'curve_split'):
         orch['curves'] = ((ctx.get('curve') or {}).get('plan') or {}).get('curves')
     return orch
 
@@ -120,14 +125,14 @@ def preview(cfg, stage):
     raise ValueError("Preview stage must be 'structure' or 'harmony'.")
 
 
-def build(cfg):
+def build(cfg, curves=None):
     pc = cfg['piece']
     song = song_settings(cfg)
     sv, hv = stage_variants(cfg)
     ctx, result = C.compose(song, cfg['structure'], cfg['harmony'], structure_variant=sv, harmony_variant=hv,
                             curve=cfg.get('curve'))
     doc = PT.generate_parts(result, cfg['pads'])
-    orch = orchestration_settings(cfg, ctx)
+    orch = orchestration_settings(cfg, ctx, curves)
     plan = None
     if len([p for p in doc['parts'] if p['kind'] == 'pad']) == 2:
         doc = O.arrange_pads(doc, result, orch)

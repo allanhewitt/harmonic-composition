@@ -37,6 +37,12 @@ The procedure, style sheets and verdict log are kept in Dropbox (`Music_Vault/Co
 One command from a script: `cd engine && python3 piece.py ../pieces/examples/td_d_dorian_slow_evolution.yaml --all`
 (parts, sheet, MIDI zip and Live Session zip). In the app, Generate writes the same set.
 
+### Audit
+
+`python3 audit.py script.yaml` (in `engine/`) builds a piece, reads back the MIDI it exports and compares it, bar by bar,
+with the sound and activity curves and the density plan: residuals, correlation, section pairs in the wrong order, and
+which part families follow which curve. Read-only. See [docs/audit-v0.1.md](docs/audit-v0.1.md).
+
 ### Ableton Live
 
 - **Arrange:** `<stem>_midi.zip`, one whole-song MIDI file per part, all from bar 1.
