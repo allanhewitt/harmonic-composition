@@ -361,9 +361,13 @@ def audit(cfg, midi, settings=None):
             stats[k][sub] = {a: _round(v) for a, v in stats[k][sub].items()}
     ordering = {k: _ordering(sections, k, s['margin']) for k in ('sound', 'activity', 'energy')}
     families = _families(sections, tg['sections'], fam_sound, fam_on, curves, n)
+    present = [dict(name=p['name'], family=p['family'],
+                    sections=[_round(_mean(1.0 if (p['sound'][b] > 0 or p['onsets'][b] > 0) else 0.0
+                                          for b in range(sec['start'], sec['start'] + sec['bars'])), 2) for sec in tg['sections']],
+                    silent_bars=sum(1 for b in range(n) if p['sound'][b] <= 0 and p['onsets'][b] == 0)) for p in m['parts']]
     return dict(version=VERSION, settings=s, piece=dict(title=cfg['piece'].get('title'), bars=n, meter=tg['doc']['meter'],
                 tempo=cfg['piece'].get('tempo'), parts=[dict(name=p['name'], family=p['family'], notes=p['notes']) for p in m['parts']]),
-                bars=bars, phrases=phrases, sections=sections, stats=stats, ordering=ordering, families=families, scale=scale, response=resp, warnings=warnings)
+                bars=bars, phrases=phrases, sections=sections, stats=stats, ordering=ordering, families=families, presence=present, scale=scale, response=resp, warnings=warnings)
 
 
 def _ordering(sections, kind, margin):
@@ -448,6 +452,11 @@ def text(rep):
           f"{'':<8}{'S':>7}{'A':>7}{'r sound':>9}{'r activity':>12}"]
     for f in rep['families']:
         L.append(f"{f['family']:<8}{_f(f['S_mean'], 7)}{_f(f['A_mean'], 7, 1)}{_f(f['r_sound'], 9)}{_f(f['r_activity'], 12)}")
+    if rep.get('presence'):
+        L += ['', 'Presence (share of the bars in which each part sounds, by section; a part that is never silent is always in):',
+              f"{'':<16}" + ''.join(f"{r['name'][:7]:>8}" for r in rep['sections']) + '  silent bars']
+        for p in rep['presence']:
+            L.append(f"{p['name'][:15]:<16}" + ''.join(f"{x:>8.2f}" for x in p['sections']) + f"  {p['silent_bars']:>6}")
     if rep.get('response'):
         L += ['', 'Response to the curves (change when the curve goes from 0 to 1; sustained notes S, onsets per bar A):',
               f"{'':<8}{'S at 0':>7}{'A at 0':>7}{'S/sound':>9}{'S/activ':>9}{'A/sound':>9}{'A/activ':>9}"]

@@ -154,6 +154,15 @@ drums:          # drum family on MIDI channel 10, General MIDI map (off by defau
                velocity: 80, seed: 1}
   # style: berlin, synthpop, motorik, four, halftime, pulse; lanes: shakers_rims, metals, toms_hands
   # map: {kick: 36, snare: 38, hatc: 42, ...}   change any note for another kit layout
+participation:  # parts enter and leave with a curve (off by default). See "Participation" below.
+  enabled: false
+  mode: explicit          # explicit: the rules under parts.   auto: spread the entries across the curve
+  curve: activity         # activity or sound: the curve the rules read
+  hysteresis: 0.05        # a part leaves this far below the value at which it entered
+  parts: {}               # explicit: {m960: {enter: 0.15}, drums: {enter: 0.3, exit: 0.2, curve: activity}}
+  order: []               # auto: part ids, names or kinds in the order they enter (empty: sequencers, then drums)
+  start: 0.15             # auto: where the first part enters
+  end: 0.8                # auto: where the last part enters
 density:        # final filter on pads, lines and sequencers (sequencers lose whole pattern steps)
   keep: 100               # 0-100
   mode: even              # even, flatten, contrast
@@ -167,6 +176,41 @@ output:         # command line only; the web app manages its own folders
   score: true
   midi: true
 ```
+
+## Participation (`participation`)
+
+The density plan sets how much a part plays. Participation sets whether it plays at all, so the arrangement follows the
+curve: a sequencer joins as the piece builds and drops out as it falls, instead of sounding in every bar at a lower density.
+It needs a curve (`curve.curve` set, or an explicit curve) and is off by default.
+
+A part is judged once per phrase, on the mean of its curve over that phrase. It **enters** when the mean reaches `enter` and
+**leaves** when it falls below `exit` (default `enter` minus `hysteresis`, so a part on the border does not flicker). While a
+part is out, notes that start in the phrase are removed, and a note still sounding at the boundary into an out phrase is cut
+there. While it is in, it plays as the density plan says.
+
+```yaml
+participation:
+  enabled: true
+  curve: activity
+  parts:                       # explicit: you choose each entry
+    m960:   {enter: 0.15}      # Seq 960 is in from an activity of 0.15
+    drums:  {enter: 0.30}      # a kind (seq, drums, bass, line, pad, voice) sets every part of it
+    tb303:  {enter: 0.45}
+    euclid: {enter: 0.60, exit: 0.50}
+    turing: {enter: 0.75, curve: sound}   # one rule can read the other curve
+```
+
+Or let the app spread the entries (`mode: auto`): the parts in `order` (default: every sequencer in the order of the parts,
+then the drums) enter at evenly spaced values from `start` to `end`, each leaving `hysteresis` lower.
+
+- A rule key is a part id (`tb303`), a part name (`Seq 960`) or a kind (`seq`); an id beats a name and a name beats a kind.
+  A key that matches no part is an error that lists the ids and kinds in the piece.
+- The constant pad (`orchestration.constant`) never rests; naming it by id or name is an error. Parts with no rule, including
+  bass, pads and lines, are left alone.
+- The curve values are the ones the script sets, so a written level of 0.15 resolves a little off after the glide into each
+  section; leave a margin of 0.03 to 0.05 between a section's level and a threshold.
+- The record is kept in the parts document under `participation` (rules, phrase starts, and in or out for each phrase), and
+  the audit prints a presence table from the MIDI.
 
 ## Live Session export (`live`)
 
