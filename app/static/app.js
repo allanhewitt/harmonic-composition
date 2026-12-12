@@ -107,6 +107,7 @@ function renderResults(r) {
   if (r.files.live_zip) links.push(`<a href="${base}${r.files.live_zip}" title="One clip per part per section, one scene per section: Live Session View">Session: clips per section (zip)</a>`);
   if (r.files.launch_sheet) links.push(`<a href="${base}${r.files.launch_sheet}" target="_blank" rel="noopener">Launch sheet</a>`);
   links.push(`<a href="${base}${r.files.resolved}">Resolved script</a>`);
+  if (r.files.groove_lab) links.push(`<a href="${base}${r.files.groove_lab}" download>Groove Lab composition (JSON)</a>`);
   if (r.files.sheet) links.push(`<a href="${base}${r.files.sheet}" target="_blank" rel="noopener">Sheet</a>`);
   $('#files').innerHTML = links.join(' · ');
   $('#score').innerHTML = r.pages.length
