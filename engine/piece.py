@@ -161,6 +161,25 @@ def build(cfg, curves=None):
     return ctx, result, doc, plan
 
 
+def groove_lab_composition(cfg, ctx, result):
+    """Versioned interchange of resolved harmony and section architecture (not generated parts)."""
+    g = ctx['global_parameters']
+    bt = H.bar_ticks(g['meter'])
+    sections = result['sections']
+    names = [str(s['identity']) for s in sections]
+    return dict(
+        format='groove-lab-composition', version=1,
+        title=str(cfg['piece'].get('title') or 'Piece'),
+        key=str(g['key']), tempo=float(g['tempo']), meter=str(g['meter']),
+        bars=sum(int(s['bars']) for s in sections), bar_ticks=int(bt),
+        sections=[dict(name=name + (f" {s['occurrence']}" if names.count(name) > 1 else ''),
+                       start_bar=int(s['start']) + 1, bars=int(s['bars']))
+                  for s, name in zip(sections, names)],
+        chords=[dict(start_tick=int(e['start_tick']), duration_ticks=int(e['duration_ticks']),
+                     symbol=str(e['chord_symbol'])) for e in H.chord_runs(result['events'])],
+    )
+
+
 def render(cfg, folder, stem, score=True, midi=True, sheet=False, live=None):
     """Build the piece described by a merged script `cfg` and write its outputs into `folder`."""
     folder = Path(folder)
@@ -187,6 +206,9 @@ def render(cfg, folder, stem, score=True, midi=True, sheet=False, live=None):
     resolved = folder / f'{stem}_resolved.yaml'
     resolved.write_text(dump(resolve(cfg, ctx, result), header=provenance(result)))
     written.append(resolved)
+    groove = folder / f'{stem}_groove_lab.json'
+    groove.write_text(json.dumps(groove_lab_composition(cfg, ctx, result), indent=2) + '\n', encoding='utf-8')
+    written.append(groove)
     if sheet:                                    # the one-page sheet for reading the piece: sections, chords, curves
         import piece_sheet
         page = folder / f'{stem}_sheet.html'
