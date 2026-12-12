@@ -192,7 +192,7 @@ def api_generate(body: dict):
         shutil.rmtree(folder, ignore_errors=True)
         raise error(e)
     result, doc, plan = out['result'], out['doc'], out['plan']
-    files = {'resolved': f'{stem}_resolved.yaml', 'sheet': f'{stem}_sheet.html'}
+    files = {'resolved': f'{stem}_resolved.yaml', 'sheet': f'{stem}_sheet.html', 'groove_lab': f'{stem}_groove_lab.json'}
     midi_dir = folder / f'{stem}_midi'
     zpath = folder / f'{stem}_midi.zip'
     with zipfile.ZipFile(zpath, 'w', zipfile.ZIP_DEFLATED) as z:
